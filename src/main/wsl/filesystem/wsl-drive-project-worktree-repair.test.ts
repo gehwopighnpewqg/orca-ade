@@ -11,8 +11,6 @@ type Worktree = {
   link: string
   /** The folder's `.git` link; undefined when the folder is gone. */
   gitFile?: string
-  /** The folder may exist, but reading it fails (permissions, a drive error). */
-  unreadable?: true
 }
 
 /**
@@ -22,17 +20,21 @@ type Worktree = {
  */
 function fixture(worktrees: Worktree[], options: { gitVersion?: string; repairs?: boolean } = {}) {
   const records = worktrees.map(({ id, link }) => ({ entry: `${ADMIN}\\${id}`, link }))
-  const drivePath = (link: string): string =>
-    link
-      .replace(/^\/mnt\/c/, 'C:')
-      .replace(/\/\.git$/, '')
-      .replaceAll('/', '\\')
   const gitFiles = new Map(
     worktrees.flatMap(({ link, gitFile }) =>
-      gitFile === undefined ? [] : [[drivePath(link), gitFile]]
+      gitFile === undefined
+        ? []
+        : [
+            [
+              link
+                .replace(/^\/mnt\/c/, 'C:')
+                .replace(/\/\.git$/, '')
+                .replaceAll('/', '\\'),
+              gitFile
+            ]
+          ]
     )
   )
-  const unreadable = new Set(worktrees.filter((w) => w.unreadable).map((w) => drivePath(w.link)))
   const runWindowsGit = vi.fn(async (args: string[]) => {
     if (args[0] === '--version') {
       return options.gitVersion ?? 'git version 2.47.1.windows.1'
@@ -58,12 +60,8 @@ function fixture(worktrees: Worktree[], options: { gitVersion?: string; repairs?
       getRepos: () => [repo],
       runWindowsGit,
       readWorktreeRecords: async () => records.map((record) => ({ ...record })),
-      checkFolder: async (dir: string) =>
-        unreadable.has(dir)
-          ? { state: 'unreadable' as const }
-          : gitFiles.has(dir)
-            ? { state: 'present' as const, link: gitFiles.get(dir) ?? null }
-            : { state: 'missing' as const }
+      readGitFileLink: async (dir: string) => gitFiles.get(dir) ?? null,
+      pathExists: async (dir: string) => gitFiles.has(dir)
     }
   }
 }
@@ -109,19 +107,6 @@ describe('repairWslDriveProjectWorktrees', () => {
     })
     expect(repairCalls(runWindowsGit)).toEqual([])
     expect(records[0].link).toBe('/mnt/c/src/wt-a/.git')
-  })
-
-  it('calls a folder it can’t read unreadable, not gone, and changes nothing', async () => {
-    const { deps, runWindowsGit } = fixture([
-      live('wt-a'),
-      { id: 'locked', link: '/mnt/c/src/locked/.git', unreadable: true }
-    ])
-    expect(await repairWslDriveProjectWorktrees(deps, request)).toEqual({
-      outcome: 'blocked',
-      createdBy: 'wsl-git',
-      records: [{ path: '/mnt/c/src/locked', reason: 'unreadable' }]
-    })
-    expect(repairCalls(runWindowsGit)).toEqual([])
   })
 
   it('is idempotent: nothing left to fix runs no repair', async () => {

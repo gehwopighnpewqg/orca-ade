@@ -12,7 +12,6 @@ import {
   UNRESOLVED_WSL_DEFAULT,
   type WslDefaultDistro
 } from './wsl-default-distro'
-import { noteWslDefaultDistroWoken } from './wsl-default-distro-woken'
 
 // A user act for a default distro Orca couldn't name; its gated runs pass, nothing else's do.
 const UNRESOLVED_DEFAULT_DISTRO = '\u0000unresolved-default'
@@ -80,10 +79,7 @@ export async function runAsWslExecUserAct<T>(
   const target = await resolveWslExecDistro(distro)
   const run = (): Promise<T> =>
     target === UNRESOLVED_WSL_DEFAULT
-      ? // A held "stopped" for the default's own name must end once the act may have started it.
-        runScopedWslUserAct(UNRESOLVED_DEFAULT_DISTRO, act).finally(
-          () => void noteWslDefaultDistroWoken().catch(() => {})
-        )
+      ? runScopedWslUserAct(UNRESOLVED_DEFAULT_DISTRO, act)
       : runAsWslUserAct(target, act)
   // An unnamed act pins its default, so gates and the hook relay inside it name the same distro.
   return distro?.trim() ? run() : runWithWslDefaultDistro(target, run)

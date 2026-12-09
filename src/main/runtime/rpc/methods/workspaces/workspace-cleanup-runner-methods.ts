@@ -11,8 +11,6 @@ import {
   getCodexHistoryDiskUsage,
   releaseCodexHistoryDiskUsage
 } from '../../../../codex/history/disk-usage/codex-history-disk-usage'
-import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
-import { readOrcaChatHistoryDiskUsage } from '../../../../workspaces/cleanup/chat-history/orca-chat-history-disk-usage'
 import { defineMethod, type RpcContext } from '../../core'
 
 // Ids come from clients, so one socket can't release another's read.
@@ -86,13 +84,6 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     share: 'not-shared',
     params: WorkspaceCleanupCodexHistoryDiskUsageParams,
     handler: (params, ctx) => readCodexHistoryDiskUsage(params.consumerId, ctx)
-  }),
-  defineMethod({
-    name: 'workspaceCleanup.orcaChatHistoryDiskUsage',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: null,
-    handler: () => readOrcaChatHistoryDiskUsage(getProfileUserDataPath())
   }),
   defineMethod({
     name: 'workspaceCleanup.releaseCodexHistoryDiskUsage',

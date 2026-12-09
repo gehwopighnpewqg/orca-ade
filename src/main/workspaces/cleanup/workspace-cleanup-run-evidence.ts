@@ -39,6 +39,7 @@ import {
   applyBotWorkspaceEvidence,
   collectBotCleanupPostGitContext,
   collectBotCleanupPreGitContext,
+  findBotBackfillTargetIds,
   resolveWorkspaceCleanupPolicyScope
 } from './workspace-cleanup-bot-evidence-collection'
 import {
@@ -49,7 +50,6 @@ import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanu
 import {
   cleanupInputWithoutGit,
   dirtyEditorWorktreeIds,
-  findBotCleanupPRBackfillIds,
   isOwnedCleanupSummary,
   listWorkspaceCleanupOwnedRepos,
   needsCleanupGitEvidence,
@@ -97,10 +97,7 @@ async function scanTargets(
       {
         signal,
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
-        findAutomationRun: (runId) => {
-          const runRead = readAutomationIndex().readRun(runId)
-          return runRead.status === 'ok' ? runRead.run : undefined
-        },
+        findAutomationRun: (runId) => readAutomationIndex().getRun(runId),
         gitEvidenceReuse
       }
     )
@@ -174,7 +171,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       if (ps.truncated) {
         throw new Error('Could not list every workspace on this host.')
       }
-      const membership = buildFolderMembership(store, ps.worktrees, runtime)
+      const membership = buildFolderMembership(store, ps.worktrees)
       const owned = ps.worktrees.filter((summary) => isOwnedCleanupSummary(summary, repos))
       const summaries =
         folderKey !== undefined
@@ -196,37 +193,37 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: scopedIds, signal })
       ;({ membership, summaries } = await loadSummaries())
     }
-    const basePre = { store, runtime, anyRuleEnabled, readAutomationIndex, signal }
-    let preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
-
-    // Backfill PR cache for candidate bot worktrees and any bot-associated stale unlinked closed PRs.
-    const backfillIds = await findBotCleanupPRBackfillIds({
-      summaries,
-      repos,
-      policies,
+    let preGit = await collectBotCleanupPreGitContext({
       store,
       runtime,
-      preGit,
+      summaries,
       anyRuleEnabled,
-      anyGeneralRuleEnabled,
-      hasRepoOverride: repoOverride !== undefined,
-      alreadyBackfilledIds: scopedIds,
-      now: args.reviewNow ? args.reviewNow() : now,
-      signal
+      readAutomationIndex
     })
-    const isRecheck = worktreeId !== undefined || folderKey !== undefined
-    if (backfillIds.length > 0) {
-      await backfillWorkspaceCleanupPRCache({
-        store,
-        runtime,
-        worktreeIds: backfillIds,
-        includeClosedUnlinked: true,
-        signal
-      })
-      // Full passes reuse the first inventory (removals always run a fresh pre-removal recheck); rechecks refresh after backfill.
-      if (isRecheck) {
+
+    // Bot-only fast path: backfill PR cache ONLY for candidate bot worktrees, leaving human-only hosts untouched.
+    if (
+      (repoOverride || !anyGeneralRuleEnabled) &&
+      anyRuleEnabled &&
+      preGit.potentialBotIds.size > 0
+    ) {
+      const done = new Set(scopedIds)
+      const backfillIds = findBotBackfillTargetIds({
+        summaries,
+        policies,
+        potentialBotIds: preGit.potentialBotIds
+      }).filter((id) => !done.has(id))
+      if (backfillIds.length > 0) {
+        await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: backfillIds, signal })
         ;({ membership, summaries } = await loadSummaries())
-        preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
+        // Refresh orchestration snapshot and read current automation index so work started during PR backfill is never missed.
+        preGit = await collectBotCleanupPreGitContext({
+          store,
+          runtime,
+          summaries,
+          anyRuleEnabled,
+          readAutomationIndex
+        })
       }
     }
 

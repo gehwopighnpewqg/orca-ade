@@ -1,18 +1,13 @@
-import { join } from 'node:path'
 import type { AppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type { BackendBootstrap } from '../../shared/backend/backend-service-contract'
-import { resolveOrcadPath } from '../orcad/host-runtime/orcad-app-paths'
 
 export function createDesktopBackendEnvironment(config: BackendBootstrap) {
   return createNodeServiceEnvironment({
     getPath(name) {
-      if (name === 'userData') {
-        return config.paths.userData
+      if (name !== 'userData') {
+        throw new Error(`Desktop backend path is unsupported: ${name}`)
       }
-      if (name === 'logs') {
-        return join(config.paths.userData, 'logs')
-      }
-      return resolveOrcadPath(name)
+      return config.paths.userData
     },
     getAppPath: () => config.appPath,
     getVersion: () => config.build,

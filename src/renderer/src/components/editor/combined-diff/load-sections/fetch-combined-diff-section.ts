@@ -9,7 +9,6 @@ import type {
   GitDiffResult
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import { withDiffSectionLoadTimeout } from './combined-diff-section-load-timeout'
 import type { GitDiffEncodingOptions } from '../../../../../../shared/git/diff/git-diff-encoding'
@@ -80,7 +79,6 @@ export function fetchCombinedDiffSection({
       )
     )
   }
-  const stagedOldPath = 'area' in entry ? stagedRenameSource(entry) : undefined
   return retainResult(
     withDiffSectionLoadTimeout(
       getRuntimeGitDiff(
@@ -88,7 +86,9 @@ export function fetchCombinedDiffSection({
         {
           filePath: entry.path,
           staged: 'area' in entry && entry.area === 'staged',
-          ...(stagedOldPath === undefined ? {} : { oldPath: stagedOldPath })
+          ...('area' in entry && entry.area === 'staged' && entry.status === 'renamed'
+            ? { oldPath: entry.oldPath }
+            : {})
         },
         readOptions
       )

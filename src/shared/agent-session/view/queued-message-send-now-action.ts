@@ -5,19 +5,15 @@ import {
 
 export type QueuedMessageSendNowAction = 'steer' | 'interrupt' | 'send'
 
-/** Steer a running turn, interrupt it where the agent takes no mid-turn message, or send.
- *  Returns null when a cross-agent card must wait for the running agent to finish. */
+/** Steer a running turn, interrupt it where the agent takes no mid-turn message, or send. */
 export function queuedMessageCardSendNowAction(
-  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent'>,
+  card: Pick<QueuedMessageCard, 'hold' | 'command'>,
   agentWorking: boolean,
   steerInterrupts: boolean
-): QueuedMessageSendNowAction | null {
+): QueuedMessageSendNowAction {
   // Commands never reach a running turn; held cards still do, since Send overrides their hold.
   if (!agentWorking || card.command) {
     return 'send'
-  }
-  if (card.targetsOtherAgent) {
-    return null
   }
   if (steerInterrupts) {
     return 'interrupt'

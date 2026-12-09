@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useRef } from 'react'
-import 'katex/dist/katex.min.css'
-import '@/assets/rich-markdown-editor.css'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'

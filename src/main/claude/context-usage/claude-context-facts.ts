@@ -48,8 +48,6 @@ export class ClaudeContextFacts {
   /** At most one mid-turn ask per acquisition for a window no hint, report or result supplied. */
   private windowAsked = false
   private asksMidTurn = false
-  /** The Claude CLI version named by the latest root init. */
-  cliVersion: string | null = null
   private lastResponse: string | null = null
   private livePublished = false
   private readonly throttle = new TurnContextUsageThrottle<{
@@ -98,8 +96,7 @@ export class ClaudeContextFacts {
         ? claudeText(message.model)
         : null
     if (initModel) {
-      this.cliVersion = claudeText(message.claude_code_version)
-      this.asksMidTurn = claudeChecksContextWithoutQueueing(this.cliVersion)
+      this.asksMidTurn = claudeChecksContextWithoutQueueing(claudeText(message.claude_code_version))
       this.mainModel = { initModel, responseModel: null }
       this.windowReported = false
       this.knownWindowTokens = this.windowHint

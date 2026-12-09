@@ -87,7 +87,7 @@ export function sessionNotesMountAdapters(
       let model: ReturnType<typeof useQuickCommands>
       const persisted: unknown[] = []
       const hook = hookMount(() => {
-        model = useQuickCommands({ client, enabled, readProjectSetups: false })
+        model = useQuickCommands({ client, enabled })
       })
       return {
         action(name, args) {

@@ -61,14 +61,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
         if (!key) {
           throw new InvalidArgumentError('Orca doesn’t sign in to this tool.')
         }
-        return startBotToolSignInAttempt(
-          owner,
-          key,
-          params.mode,
-          params.callerLoopbackPort !== undefined
-            ? { callerLoopbackPort: params.callerLoopbackPort }
-            : undefined
-        )
+        return startBotToolSignInAttempt(owner, key, params.mode)
       })
     }
   }),

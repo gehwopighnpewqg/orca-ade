@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import type { editor } from 'monaco-editor'
 import { syncContentUpdate, type MonacoContentSyncMode } from './monaco-content-sync'
-import { isTabShowingDiskText, mayPushTabTextIntoModel } from './editor-stale-mount-guard'
+import { mayPushTabTextIntoModel } from './editor-stale-mount-guard'
 import {
-  shouldIgnoreMonacoContentChange,
-  withProgrammaticContentSync
+  beginProgrammaticContentSync,
+  endProgrammaticContentSync,
+  shouldIgnoreMonacoContentChange
 } from './monaco-programmatic-sync'
 
 export type MonacoContentSyncBridge = {
@@ -12,6 +13,21 @@ export type MonacoContentSyncBridge = {
   lastSyncedContentRef: MutableRefObject<string>
   contentSyncModeRef: MutableRefObject<MonacoContentSyncMode>
   isApplyingProgrammaticContentRef: MutableRefObject<boolean>
+}
+
+function withProgrammaticContentSync(
+  modelKey: string,
+  isApplyingRef: { current: boolean },
+  run: () => void
+): void {
+  beginProgrammaticContentSync(modelKey)
+  isApplyingRef.current = true
+  try {
+    run()
+  } finally {
+    isApplyingRef.current = false
+    endProgrammaticContentSync(modelKey)
+  }
 }
 
 /** Callers update the content/mode refs during render so mount handlers can read current props before commit. */
@@ -80,10 +96,7 @@ export function useMonacoContentSyncBridge(params: {
       return
     }
     withProgrammaticContentSync(modelKey, isApplyingProgrammaticContentRef, () => {
-      const mode = contentSyncModeRef.current
-      syncContentUpdate(ed, content, mode, {
-        diskText: mode === 'undoable' && fileId !== undefined && isTabShowingDiskText(fileId)
-      })
+      syncContentUpdate(ed, content, contentSyncModeRef.current)
       lastSyncedContentRef.current = content
     })
   }, [content, contentSyncModeRef, editorRef, fileId, modelKey])

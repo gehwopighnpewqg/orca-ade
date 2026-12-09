@@ -35,7 +35,6 @@ import {
   logStartupDiagnostic
 } from './diagnostics/startup-diagnostics'
 import { startEventLoopDelayProbe } from '../diagnostics/event-loop-delay-probe'
-import { readMainPowerContext } from '../power/read-main-power-context'
 import {
   isMainThreadDiagnosticsEnabled,
   recordSubprocessSpawn,
@@ -203,7 +202,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Capture after overrides, before ready-time app naming can change userData on case-sensitive filesystems.
   initDataPath()
   void warnIfLayoutOwnerFlagMoved(getCanonicalUserDataPath())
-  startEventLoopDelayProbe('main', getCanonicalUserDataPath(), process.env, readMainPowerContext)
+  startEventLoopDelayProbe('main', getCanonicalUserDataPath())
   if (process.platform === 'win32') {
     void Promise.all([
       import('../antigravity/hook-service'),

@@ -199,31 +199,15 @@ export class TerminalSpawnGate {
     }
   }
 
-  onPressureChanged = (): void => this.waiters.wakeAll()
-  isLiveAutomatic = (sessionId: string): boolean => this.liveAutomaticSessions.has(sessionId)
-  startHostTerminals = (): void => this.host.start()
-  stopHostTerminals = (): void => this.host.stop()
+  onPressureChanged(): void {
+    this.waiters.wakeAll()
+  }
 
-  hasRecentAutomaticWork = (now: number = this.now()): boolean =>
-    this.lastAutomaticAdmitAt !== null && now - this.lastAutomaticAdmitAt < RECENT_AUTOMATIC_WORK_MS
-
-  adoptLiveSessions(sessions: readonly { sessionId: string; automatic: boolean }[]): void {
-    if (sessions.length === 0) {
-      return
-    }
-    let armedAny = false
-    for (const { sessionId, automatic } of sessions) {
-      this.host.addLive(sessionId)
-      if (automatic && !this.liveAutomaticSessions.has(sessionId)) {
-        this.liveAutomaticSessions.add(sessionId)
-        this.state.liveAutomatic += 1
-        armedAny = true
-      }
-    }
-    if (armedAny) {
-      this.options.armAutomaticWork?.()
-    }
-    this.host.publish(this.state)
+  hasRecentAutomaticWork(now: number = this.now()): boolean {
+    return (
+      this.lastAutomaticAdmitAt !== null &&
+      now - this.lastAutomaticAdmitAt < RECENT_AUTOMATIC_WORK_MS
+    )
   }
 
   onSessionExit(sessionId: string): void {
@@ -239,20 +223,31 @@ export class TerminalSpawnGate {
   }
 
   /** Terminals on this machine as the latest admission counted them; reads no ledger. */
-  hostTerminalUsage = (): HostTerminalUsage =>
-    this.host.usage(this.state, this.options.resolveMaximum?.() ?? this.host.maxTerminals)
+  hostTerminalUsage(): HostTerminalUsage {
+    return this.host.usage(this.state, this.options.resolveMaximum?.() ?? this.host.maxTerminals)
+  }
 
-  snapshot = (): TerminalSpawnGateSnapshot => ({
-    mode: this.mode,
-    inFlight: { ...this.state.inFlight },
-    liveAutomatic: this.state.liveAutomatic,
-    terminals: this.host.terminals(this.state),
-    waiting: this.waiters.size,
-    waited: this.waited,
-    deferred: this.deferred,
-    refused: this.refused,
-    hostCapRefused: this.hostCapRefused
-  })
+  snapshot(): TerminalSpawnGateSnapshot {
+    return {
+      mode: this.mode,
+      inFlight: { ...this.state.inFlight },
+      liveAutomatic: this.state.liveAutomatic,
+      terminals: this.host.terminals(this.state),
+      waiting: this.waiters.size,
+      waited: this.waited,
+      deferred: this.deferred,
+      refused: this.refused,
+      hostCapRefused: this.hostCapRefused
+    }
+  }
+
+  startHostTerminals(): void {
+    this.host.start()
+  }
+
+  stopHostTerminals(): void {
+    this.host.stop()
+  }
 
   private refuseAtHostCap(facts: SpawnRequestFacts, charge: SpawnCharge, maximum: number): never {
     this.hostCapRefused += 1
@@ -307,26 +302,33 @@ export class TerminalSpawnGate {
   }
 
   private record(
-    d: SpawnAdmissionDecision,
+    decision: SpawnAdmissionDecision,
     charge: SpawnCharge,
     facts: SpawnRequestFacts,
-    first: boolean
+    firstDecision: boolean
   ): void {
-    if ((d.kind === 'admit' && charge === 'interactive') || !first) {
+    // Count each request once, even when its waiter wakes and re-decides.
+    if ((decision.kind === 'admit' && charge === 'interactive') || !firstDecision) {
       return
     }
-    this.waited += d.kind === 'wait' ? 1 : 0
-    this.deferred += d.kind === 'defer' ? 1 : 0
-    this.refused += d.kind === 'refuse_retryable' ? 1 : 0
+    if (decision.kind === 'wait') {
+      this.waited += 1
+    } else if (decision.kind === 'defer') {
+      this.deferred += 1
+    } else if (decision.kind === 'refuse_retryable') {
+      this.refused += 1
+    }
     try {
       this.options.log(this.mode === 'observe' ? 'spawn-admission-observed' : 'spawn-admission', {
-        decision: d.kind,
-        ...(d.kind === 'defer' ? { reason: d.reason } : {}),
+        decision: decision.kind,
+        ...(decision.kind === 'defer' ? { reason: decision.reason } : {}),
         charge,
         declaredIntent: facts.declaredIntent,
         inFlightAutomatic: this.state.inFlight.automatic,
         liveAutomatic: this.state.liveAutomatic
       })
-    } catch {}
+    } catch {
+      // Diagnostics must never turn an admitted fork into a failed create.
+    }
   }
 }

@@ -202,8 +202,7 @@ export function botRequestChatTitle(
 export function botRequestView(
   record: BotRequestRecord,
   messageId: string,
-  from: string,
-  passedId?: string
+  from: string
 ): Record<string, string> {
   const sender = senderOf(record, from)
   const askers = askersOf(record)
@@ -216,28 +215,32 @@ export function botRequestView(
       next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
     }
   }
-  const reply = (body: string) =>
-    `orca orchestration reply --id ${passedId ?? messageId} --body '${body}'`
+  const reply = (body: string) => `orca orchestration reply --id ${messageId} --body '${body}'`
   const kind =
     record.purpose === 'handoff'
       ? 'handoff: the job is yours now'
       : 'question: answer it; the job stays theirs'
-  const base = { from: sender, for: askers, ...originLine(record), kind }
-  const ref = passedId ? null : botRequestAnswerRef(record)
+  const ref = botRequestAnswerRef(record)
   if (ref) {
     return {
-      ...base,
+      from: sender,
+      for: askers,
+      ...originLine(record),
+      kind,
       answer: `orca slack post ${ref} '<your answer>', then ${reply('Posted in the thread.')}`,
       answerAppears: `the Slack thread where ${askers} asked, as you`,
       ifThePostIsRefused: `${reply('<your answer>')}; ${sender} passes it on`
     }
   }
   return {
-    ...base,
+    from: sender,
+    for: askers,
+    ...originLine(record),
+    kind,
     answer: reply('<your answer>'),
     answerAppears:
-      passedId || record.purpose === 'question'
-        ? `${passedId ? 'the asking agent' : sender}'s conversation, waking it to finish the job`
+      record.purpose === 'question'
+        ? `${sender}'s conversation, waking it to finish the job`
         : answerStaysOnCard(record)
           ? `${sender}'s conversation, where your owner reads it`
           : `${sender}'s conversation, which passes it on to ${askers}`
@@ -359,11 +362,10 @@ export function botRequestPayload(
   record: BotRequestRecord,
   messageId: string,
   from: string,
-  images: readonly string[] = [],
-  passedId?: string
+  images: readonly string[] = []
 ): string {
   return JSON.stringify({
-    botRequest: botRequestView(record, messageId, from, passedId),
+    botRequest: botRequestView(record, messageId, from),
     ...(images.length > 0 ? { images } : {})
   })
 }

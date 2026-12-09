@@ -27,10 +27,7 @@ import {
   waitForWorktreeRemovalAcceptance
 } from '../../../workspaces/removal/worktree-background-removal'
 import { localBranchExists } from '../../../git/worktrees/removal/worktree-removal'
-import {
-  normalizeLocalBranchRef,
-  type VerifiedMergedBranchHead
-} from '../../../git/worktrees/worktree-operation-options'
+import { normalizeLocalBranchRef } from '../../../git/worktrees/worktree-operation-options'
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
@@ -81,7 +78,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
   deleteBranch: boolean
-  verifiedMergedBranch?: VerifiedMergedBranchHead
   /** This removal archives the workspace rather than deleting it. */
   isArchive: boolean
   /** Legacy callers join accepted policy; explicit requests must match it. */
@@ -184,7 +180,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       repoPath: repo.path,
       worktree: registeredWorktree,
       deleteBranch: args.deleteBranch,
-      verifiedMergedBranch: args.verifiedMergedBranch,
       localOptions,
       acquireWatcherRemoval: args.acquireWatcherRemoval,
       teardown: async () => {
@@ -272,7 +267,6 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'localOptions'
   | 'force'
   | 'deleteBranch'
-  | 'verifiedMergedBranch'
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'

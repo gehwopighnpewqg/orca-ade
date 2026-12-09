@@ -24,7 +24,6 @@ type TabGroupHeaderStripProps = {
   isFocused: boolean
   hasSplitGroups: boolean
   isTopEdge?: boolean
-  isShellTopStrip?: boolean
   /** Overrides the right titlebar reserve for hosts that draw their own window chrome. */
   reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
@@ -44,7 +43,6 @@ export function TabGroupHeaderStrip({
   isFocused,
   hasSplitGroups,
   isTopEdge = true,
-  isShellTopStrip = false,
   reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
@@ -90,7 +88,6 @@ export function TabGroupHeaderStrip({
     <div
       className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
       data-tab-group-strip-id={groupId}
-      data-shell-top-strip={isShellTopStrip ? '' : undefined}
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
     >

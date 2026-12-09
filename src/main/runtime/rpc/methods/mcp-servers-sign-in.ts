@@ -46,14 +46,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
           if (!key) {
             throw noSignIn()
           }
-          return startBotToolSignInAttempt(
-            owner,
-            key,
-            params.mode,
-            params.callerLoopbackPort !== undefined
-              ? { callerLoopbackPort: params.callerLoopbackPort }
-              : undefined
-          )
+          return startBotToolSignInAttempt(owner, key, params.mode)
         })
       })
   }),

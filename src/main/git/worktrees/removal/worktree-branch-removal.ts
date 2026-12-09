@@ -21,10 +21,6 @@ import {
   gitExecOptions,
   normalizeLocalBranchRef
 } from '../worktree-operation-options'
-import {
-  isProtectedDefaultBranch,
-  verifiedMergedBranchMatches
-} from './verified-merged-branch-guard'
 
 class BranchCheckedOutError extends Error {
   constructor(branchName: string) {
@@ -99,21 +95,6 @@ export async function deleteBranchAfterWorktreeRemoval(
       }
       throw new Error(`Could not resolve local branch "${branchName}".`)
     }
-    // Verified merged review proves this exact commit landed (squash/rebase included); compare-and-delete re-verifies atomically.
-    if (verifiedMergedBranchMatches(branchName, liveHead, options.verifiedMergedBranch)) {
-      if (await isProtectedDefaultBranch(repoPath, branchName, runGit)) {
-        return await preserveLocalBranch(
-          repoPath,
-          branchName,
-          liveHead,
-          branchHead,
-          options,
-          'protected default branch'
-        )
-      }
-      await forceDeleteLocalBranch(repoPath, branchName, liveHead, runGit, options)
-      return { branchDeleted: true, branchDeleteOutcome: 'deleted' }
-    }
     // Prove merge against base/target refs before deleting: `git branch -d` accepts `@{upstream}` containment.
     const hasNoUnmergedChanges = await localBranchHasNoUnmergedChanges({
       cwd: repoPath,
@@ -126,14 +107,17 @@ export async function deleteBranchAfterWorktreeRemoval(
       await forceDeleteLocalBranch(repoPath, branchName, liveHead, runGit, options)
       return { branchDeleted: true, branchDeleteOutcome: 'deleted' }
     }
-    return await preserveLocalBranch(
-      repoPath,
-      branchName,
-      liveHead,
-      branchHead,
-      options,
-      'not fully merged'
+    // Re-read the live branch tip so preserved-branch compare-and-delete guards never lag behind concurrent commits.
+    const preservedHead =
+      (await readLiveLocalBranchHead(repoPath, branchName, options)) ?? liveHead ?? branchHead
+    console.warn(
+      `[git] Preserved local branch "${branchName}" after removing worktree (not fully merged)`
     )
+    return {
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName, ...(preservedHead ? { head: preservedHead } : {}) }
+    }
   } catch (error) {
     if (error instanceof BranchCheckedOutError || isBranchCheckedOutInWorktreeError(error)) {
       return { branchDeleted: false, branchDeleteOutcome: 'checked-out' }
@@ -149,25 +133,6 @@ export async function deleteBranchAfterWorktreeRemoval(
       branchDeleteOutcome: 'preserved',
       preservedBranch: { branchName, ...(preservedHead ? { head: preservedHead } : {}) }
     }
-  }
-}
-
-async function preserveLocalBranch(
-  repoPath: string,
-  branchName: string,
-  liveHead: string,
-  branchHead: string,
-  options: RemoveWorktreeOptions,
-  reason: string
-): Promise<RemoveWorktreeResult> {
-  // Re-read the live branch tip so preserved-branch compare-and-delete guards never lag behind concurrent commits.
-  const preservedHead =
-    (await readLiveLocalBranchHead(repoPath, branchName, options)) ?? liveHead ?? branchHead
-  console.warn(`[git] Preserved local branch "${branchName}" after removing worktree (${reason})`)
-  return {
-    branchDeleted: false,
-    branchDeleteOutcome: 'preserved',
-    preservedBranch: { branchName, ...(preservedHead ? { head: preservedHead } : {}) }
   }
 }
 

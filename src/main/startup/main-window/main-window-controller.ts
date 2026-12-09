@@ -18,8 +18,7 @@ import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import {
   notifyMainWindowBecameVisible,
   notifyMainWindowFocused,
-  notifyMainWindowHidden,
-  trackMainWindowShown
+  notifyMainWindowHidden
 } from '../../window/visibility/main-window-visibility'
 import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
@@ -51,7 +50,6 @@ import {
   applyBackgroundActivationPolicy,
   applyServeDesktopWindowActivationPolicy
 } from '../../window/activation/foreground-activation-policy'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { argvRequestsBackgroundOpen } from '../../../shared/app-lifecycle/launch/background-open-argv'
 
@@ -64,21 +62,18 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const revealInBackground =
     options.revealInBackground ??
     (!state.hasOpenedMainWindow && argvRequestsBackgroundOpen(process.argv))
-  const backendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
-  const keybindings = backendOwned
-    ? null
-    : requireMainWindowServices({
-        store: state.store,
-        runtime: state.core.runtime,
-        stats: state.core.stats,
-        rateLimits: state.core.rateLimits,
-        automations: state.core.automations,
-        codexAccounts: state.core.codexAccounts,
-        codexRuntimeHome: state.core.codexRuntimeHome,
-        claudeAccounts: state.core.claudeAccounts,
-        claudeRuntimeAuth: state.core.claudeRuntimeAuth,
-        keybindings: state.core.keybindings
-      }).keybindings
+  const { keybindings } = requireMainWindowServices({
+    store: state.store,
+    runtime: state.core.runtime,
+    stats: state.core.stats,
+    rateLimits: state.core.rateLimits,
+    automations: state.core.automations,
+    codexAccounts: state.core.codexAccounts,
+    codexRuntimeHome: state.core.codexRuntimeHome,
+    claudeAccounts: state.core.claudeAccounts,
+    claudeRuntimeAuth: state.core.claudeRuntimeAuth,
+    keybindings: state.core.keybindings
+  })
   if (process.platform === 'win32') {
     logStartupMilestone('acl-grant-start')
     ensureWindowsUserDataAclGrant(app.getPath('userData'), {
@@ -160,9 +155,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
     revealInBackground,
     title: state.devInstanceIdentity?.name ?? app.name,
-    getKeybindings: () => keybindings?.getOverrides() ?? {},
+    getKeybindings: () => keybindings.getOverrides(),
     getFloatingWorkspaceShortcutsActive: () =>
-      keybindings?.committedFloatingWorkspaceShortcutsActive() ?? false,
+      keybindings.committedFloatingWorkspaceShortcutsActive(),
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
       if (state.mainWindow?.webContents.id === webContentsId) {
         markExpectedRendererReload(webContentsId)
@@ -208,8 +203,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)
   state.mainWindow = window
-  // Before any await: no show (or fallback reveal) can fire before these listeners attach.
-  trackMainWindowShown(window)
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
     if (state.mainWindow === window) {
@@ -222,24 +215,22 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     clearMainWindowAgentStatusListeners()
   })
   const hostInitialization = Promise.withResolvers<void>()
-  if (!backendOwned) {
-    try {
-      await attachMainWindowCoreServices(window, {
-        hostInitialization: hostInitialization.promise,
-        markExpectedRendererReload,
-        recordRendererReload: (ignoreCache) =>
-          recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
-      })
-      if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
-        throw new Error('Main window closed while preparing services')
-      }
-    } catch (error) {
-      hostInitialization.resolve()
-      if (!window.isDestroyed()) {
-        window.destroy()
-      }
-      throw error
+  try {
+    await attachMainWindowCoreServices(window, {
+      hostInitialization: hostInitialization.promise,
+      markExpectedRendererReload,
+      recordRendererReload: (ignoreCache) =>
+        recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
+    })
+    if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+      throw new Error('Main window closed while preparing services')
     }
+  } catch (error) {
+    hostInitialization.resolve()
+    if (!window.isDestroyed()) {
+      window.destroy()
+    }
+    throw error
   }
   const publishResourceVisibility = (): void => {
     if (!window.isDestroyed()) {

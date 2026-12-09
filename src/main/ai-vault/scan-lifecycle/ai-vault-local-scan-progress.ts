@@ -1,5 +1,4 @@
 import type {
-  AiVaultScanPartialSessionsUpdate,
   AiVaultScanProgress,
   AiVaultScanProgressUpdate,
   AiVaultScanWork
@@ -7,7 +6,6 @@ import type {
 import type { AiVaultServiceScanListener } from '../scan-service/session-scanner-service-request-deadline'
 
 type Listener = (update: AiVaultScanProgressUpdate) => void
-type PartialSessionsListener = (update: AiVaultScanPartialSessionsUpdate) => void
 
 export type LocalAiVaultScanProgressHandle = AiVaultServiceScanListener & {
   finish: (work: AiVaultScanWork | null) => void
@@ -25,7 +23,6 @@ const currentScans = new Map<
   { handle: LocalAiVaultScanProgressHandle; fallback: AiVaultScanProgress | null }
 >()
 const listeners = new Set<Listener>()
-const partialSessionListeners = new Set<PartialSessionsListener>()
 
 export function localAiVaultScanProgress(scanKey: string): AiVaultScanProgress | null {
   return latest.get(scanKey) ?? null
@@ -34,11 +31,6 @@ export function localAiVaultScanProgress(scanKey: string): AiVaultScanProgress |
 export function onLocalAiVaultScanProgress(listener: Listener): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
-}
-
-export function onLocalAiVaultScanPartialSessions(listener: PartialSessionsListener): () => void {
-  partialSessionListeners.add(listener)
-  return () => partialSessionListeners.delete(listener)
 }
 
 function publish(scanKey: string, next: AiVaultScanProgress | null): void {
@@ -93,14 +85,6 @@ export function startLocalAiVaultScanProgress(
       if (currentScans.get(scanKey)?.handle === handle) {
         current = { ...current, ...work }
         publishShown()
-      }
-    },
-    partialSessions: (sessions) => {
-      if (sessions.length === 0 || currentScans.get(scanKey)?.handle !== handle) {
-        return
-      }
-      for (const listener of partialSessionListeners) {
-        listener({ scanKey, scanId, sessions })
       }
     },
     finish: (work) => {

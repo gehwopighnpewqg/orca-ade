@@ -172,7 +172,6 @@ export function BotRunsOnPicker({
           ) : (
             <BotAgentLaunchPicker
               key={host.hostId}
-              hostId={host.hostId}
               model={model}
               choices={choices.length ? choices : [chosen]}
               value={setup}

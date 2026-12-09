@@ -1,21 +1,9 @@
-import { providerGroupAbsent } from '../../provider-process/provider-group-orphan-guard'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type { ProviderRelay } from './provider-relay'
 import type {
   ProviderProcessCloseResult,
   ProviderProcessTree
 } from '../../provider-process/provider-process-close'
-
-/** Read-only group probe for an exited supervised POSIX child whose initial group reap timed out. */
-function supervisedPosixGroupAbsent(managed: ManagedProviderProcess): boolean {
-  if (process.platform === 'win32' || !managed.supervised) {
-    return false
-  }
-  const pgid = managed.child.writerPid
-  return (
-    typeof pgid === 'number' && Number.isSafeInteger(pgid) && pgid >= 2 && providerGroupAbsent(pgid)
-  )
-}
 
 export function countProviderRelayStates(relays: ReadonlyMap<string, ProviderRelay>) {
   let [runningRelays, outstandingRelays] = [0, 0]
@@ -37,7 +25,7 @@ export class ProviderRelayCloseState {
    * which is the most this daemon can ever show.
    */
   private groupClosed = false
-  /** The last close found no descendant snapshot after root exit; only owned group/job absence remains. */
+  /** The last close found the tree unobservable: no retry here can prove more. */
   private treeUnobservable = false
   private closeWaiters: (() => void)[] | null = null
 
@@ -102,14 +90,12 @@ export class ProviderRelayCloseState {
     }
     try {
       const result = await managed.close(tree, grace === 'brief' ? { grace } : undefined)
-      // Signal-0 on -pgid returns ESRCH only when no member of the owned group lives; PID reuse fails closed.
+      // Latched from the owner's own handle at exit: nothing here probes a pid that may be reused.
       this.treeUnobservable = tree?.treeUnobservable === true
       this.groupClosed ||=
         result.root === 'exited' &&
         this.treeUnobservable &&
-        (managed.child.groupVerdict === 'exited' ||
-          supervisedPosixGroupAbsent(managed) ||
-          this.endOwnedTree())
+        (managed.child.groupVerdict === 'exited' || this.endOwnedTree())
       if (this.treeProven(result)) {
         this.treeUnproven = false
       } else if (wasLive || this.treeUnproven || this.liveClosingCount > 0) {

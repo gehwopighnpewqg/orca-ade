@@ -70,21 +70,13 @@ export async function closeTestAgentSessionDatabase(stateDirectory: string): Pro
   const directory = resolve(stateDirectory)
   const opened = databases.get(directory)
   databases.delete(directory)
-  await closeOpenedDatabase(opened)
+  await (await opened)?.close()
 }
 
 export async function closeTestAgentSessionRecordStores(): Promise<void> {
   const opened = [...databases.values()]
   databases.clear()
-  await Promise.all(opened.map(closeOpenedDatabase))
-}
-
-async function closeOpenedDatabase(
-  opening: Promise<JournalSqlDatabase> | undefined
-): Promise<void> {
-  // The opener already received a failed open's rejection; cleanup only closes what opened.
-  const database = await opening?.catch(() => undefined)
-  await database?.close()
+  await Promise.all(opened.map(async (database) => (await database).close()))
 }
 
 export type TestAgentSessionRecordStoreOptions = {

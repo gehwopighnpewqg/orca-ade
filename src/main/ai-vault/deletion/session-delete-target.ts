@@ -9,7 +9,6 @@ import {
   type AiVaultSessionDeleteValidationResult,
   type AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { isGrokLegacySummaryPath } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -34,7 +33,6 @@ import {
   antigravitySiblingTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { subagentTranscriptsDirFor } from '../scanners/claude/session-scanner-subagent-transcripts'
-import { isInsideGrokAgentHostStore } from '../scanners/grok/session-scanner-grok-agent-host-paths'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 
 // These sessions own their containing directory, including companion files.
@@ -144,22 +142,12 @@ function sessionDeleteRemovals(args: {
 }): readonly AiVaultSessionDeleteRemoval[] | null {
   const { agent, resolvedPath, matchedRoot, roots } = args
 
-  if (
-    AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent) &&
-    (agent !== 'grok' ||
-      (isGrokLegacySummaryPath(resolvedPath) &&
-        !isInsideGrokAgentHostStore(matchedRoot) &&
-        !isInsideGrokAgentHostStore(resolvedPath)))
-  ) {
+  if (AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent)) {
     const sessionDir = dirname(resolvedPath)
-    if (
-      normalizeRuntimePathForComparison(sessionDir) ===
-        normalizeRuntimePathForComparison(matchedRoot) ||
-      !isPathInsideOrEqual(matchedRoot, sessionDir)
-    ) {
+    if (sessionDir === matchedRoot || !isPathInsideOrEqual(matchedRoot, sessionDir)) {
       return null
     }
-    return [{ path: sessionDir, kind: 'directory', roots: [matchedRoot] }]
+    return [{ path: sessionDir, kind: 'directory', roots }]
   }
 
   if (agent === 'claude') {

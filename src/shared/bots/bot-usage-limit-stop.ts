@@ -21,10 +21,10 @@ export function usageLimitStopOf(
   if (!cut) {
     return null
   }
-  const stop = {
-    at: cut.continueAt ?? cut.resetsAt,
-    auto: cut.state === 'scheduled'
-  }
+  const stop =
+    cut.state === 'scheduled'
+      ? { at: cut.continueAt ?? cut.resetsAt, auto: true }
+      : { at: cut.resetsAt, auto: false }
   return stop.at + (stop.auto ? AUTO_CONTINUE_GRACE_MS : 0) > now ? stop : null
 }
 

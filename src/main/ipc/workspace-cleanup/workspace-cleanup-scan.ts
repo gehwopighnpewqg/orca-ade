@@ -1,6 +1,10 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { mergeWorktree } from '../worktrees/metadata/worktree-metadata-merge'
 import type {
   WorkspaceCleanupAutomationRunLookup,
   WorkspaceCleanupCandidate,
@@ -8,9 +12,10 @@ import type {
   WorkspaceCleanupScanResult
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import {
-  discoverWorkspaceCleanupRepo,
-  type DiscoveredLocalCleanupRepo
+  handleRepoWorktreeListError,
+  listCleanupGitWorktrees
 } from './workspace-cleanup-worktree-listing'
+import { shouldScanBroadWorkspaceCleanupWorktree } from './workspace-cleanup-scan-eligibility'
 import {
   resolvePersistedWorkspaceCleanupActivityWorktree,
   resolveWorkspaceCleanupActivityWithTimeout,
@@ -22,12 +27,14 @@ import {
   createWorkspaceCleanupAutomationRunLookup,
   isWorkspaceInactiveForCleanup
 } from './workspace-cleanup-candidate'
+import { synthesizeDisconnectedSshCleanupCandidates } from './workspace-cleanup-disconnected-ssh'
 import {
   WorkspaceCleanupScanCancelledError,
   appendWorkspaceCleanupItems,
   mapWorkspaceCleanupWithConcurrency,
   throwIfWorkspaceCleanupScanAborted
 } from './workspace-cleanup-scan-primitives'
+import { listWorkspaceCleanupFolderWorkspaces } from './workspace-cleanup-folder-workspaces'
 import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import {
   createWorkspaceCleanupProgressEmitter,
@@ -38,17 +45,12 @@ import {
   getTargetWorktreeIdsByRepo,
   hasTargetedWorkspaceCleanupScan
 } from './workspace-cleanup-scan-targets'
+import { isWorktreeMetaOwnedByRepo } from '../../workspaces/catalog/worktree-metadata-ownership'
 import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
 import {
   createWorkspaceCleanupReleasedWorkerLookup,
   type WorkspaceCleanupReleasedWorkerLookup
 } from './workspace-cleanup-orchestration-workers'
-import type { ManualScanBotHoldsSnapshot } from './workspace-cleanup-scan-bot-holds'
-import {
-  createManualScanBotHoldsPass,
-  memoizeOrchestrationDbGetter,
-  type ManualScanBotHoldsPass
-} from './workspace-cleanup-scan-bot-holds-pass'
 
 const WORKTREE_SCAN_CONCURRENCY = 3
 // Overlap repo scans to avoid summing SSH listing round-trip latency.
@@ -78,41 +80,22 @@ export async function scanWorkspaceCleanup(
   }
   // One snapshot per scan: merged-review evidence reads it without the network.
   const prCache = store.getGitHubCache().pr
+  const findAutomationRun =
+    options.findAutomationRun ?? createWorkspaceCleanupAutomationRunLookup(store)
   const scopedTargetWorktreeIds =
     targetWorktreeIdsByRepo.size > 0
       ? [...targetWorktreeIdsByRepo.values()].flatMap((ids) => [...ids])
       : undefined
-  const getOrchestrationDb = memoizeOrchestrationDbGetter(options.getOrchestrationDb)
   const findReleasedWorker = scopedTargetWorktreeIds
     ? createWorkspaceCleanupReleasedWorkerLookup(
         store,
-        getOrchestrationDb,
-        scopedTargetWorktreeIds,
-        options.signal
+        options.getOrchestrationDb,
+        scopedTargetWorktreeIds
       )
     : undefined
   const progress = createWorkspaceCleanupProgressEmitter(args.scanId, scannedAt, options)
   const errors: WorkspaceCleanupScanResult['errors'] = []
   const candidates: WorkspaceCleanupCandidate[] = []
-  const includeAllWorkspaces = args.includeAllWorkspaces === true
-  const refreshTargetActivity = args.worktreeId !== undefined || args.refreshActivity === true
-  const skipGitWorktreeIds = new Set(args.skipGitWorktreeIds ?? [])
-
-  const botHoldsPass = options.botHoldsRuntime
-    ? createManualScanBotHoldsPass({
-        store,
-        runtime: options.botHoldsRuntime,
-        getOrchestrationDb,
-        prCache,
-        scannedAt,
-        signal: options.signal
-      })
-    : null
-  // Reuse the bot-hold pass's lazy automation index so listAutomationRuns() runs at most once per scan.
-  const findAutomationRun =
-    options.findAutomationRun ??
-    botHoldsPass?.automationIndex.getRun ??
-    createWorkspaceCleanupAutomationRunLookup(store)
 
   try {
     const repoResults = await mapWorkspaceCleanupWithConcurrency(
@@ -120,37 +103,24 @@ export async function scanWorkspaceCleanup(
       REPO_SCAN_CONCURRENCY,
       async (repo) => {
         throwIfWorkspaceCleanupScanAborted(options.signal)
-        const discovered = await discoverWorkspaceCleanupRepo({
+        return scanRepoWorkspaces({
           store,
           repo,
           repoOwnerCount: repoOwnerCountById.get(repo.id) ?? 1,
           scannedAt,
+          prCache,
+          findAutomationRun,
+          findReleasedWorker,
+          getOrchestrationDb: options.getOrchestrationDb,
+          gitEvidenceReuse: options.gitEvidenceReuse,
           targetWorktreeIds: targetWorktreeIdsByRepo.get(repo.id),
-          includeAllWorkspaces,
+          refreshTargetActivity: args.worktreeId !== undefined || args.refreshActivity === true,
+          includeAllWorkspaces: args.includeAllWorkspaces === true,
+          skipGitWorktreeIds: new Set(args.skipGitWorktreeIds ?? []),
           signal: options.signal,
           onWorktreesDiscovered: progress.addDiscovered,
           onCandidateScanned: progress.addCandidate,
           onErrors: progress.addErrors
-        })
-        if ('result' in discovered) {
-          return discovered.result
-        }
-        return scanLocalRepoWorkspaces({
-          store,
-          discovered,
-          scannedAt,
-          prCache,
-          findAutomationRun,
-          findReleasedWorker,
-          getOrchestrationDb,
-          gitEvidenceReuse: options.gitEvidenceReuse,
-          botHoldsPass,
-          refreshTargetActivity,
-          includeAllWorkspaces,
-          skipGitWorktreeIds,
-          signal: options.signal,
-          onWorktreesDiscovered: progress.addDiscovered,
-          onCandidateScanned: progress.addCandidate
         })
       }
     )
@@ -164,17 +134,18 @@ export async function scanWorkspaceCleanup(
   }
 }
 
-async function scanLocalRepoWorkspaces(
+async function scanRepoWorkspaces(
   args: {
     store: RuntimeStore
-    discovered: DiscoveredLocalCleanupRepo
+    repo: Repo
+    repoOwnerCount: number
     scannedAt: number
     prCache: PRCacheView<PRInfo>
     findAutomationRun: WorkspaceCleanupAutomationRunLookup
     findReleasedWorker?: WorkspaceCleanupReleasedWorkerLookup
     getOrchestrationDb?: WorkspaceCleanupScanOptions['getOrchestrationDb']
     gitEvidenceReuse?: WorkspaceCleanupScanOptions['gitEvidenceReuse']
-    botHoldsPass: ManualScanBotHoldsPass | null
+    targetWorktreeIds?: ReadonlySet<string>
     refreshTargetActivity: boolean
     includeAllWorkspaces: boolean
     skipGitWorktreeIds: Set<string>
@@ -183,40 +154,87 @@ async function scanLocalRepoWorkspaces(
 ): Promise<WorkspaceCleanupScanResult> {
   const {
     store,
-    discovered,
+    repo,
+    repoOwnerCount,
     scannedAt,
     prCache,
     findAutomationRun,
     getOrchestrationDb,
-    botHoldsPass,
+    targetWorktreeIds,
     refreshTargetActivity,
     includeAllWorkspaces,
     skipGitWorktreeIds,
     signal,
     onWorktreesDiscovered,
-    onCandidateScanned
+    onCandidateScanned,
+    onErrors
   } = args
-  const { repo, route, mergedWorktrees, candidateWorktrees, localGitOptions, targetWorktreeIds } =
-    discovered
+  const errors: WorkspaceCleanupScanResult['errors'] = []
+  const repoIsFolder = isFolderRepo(repo)
+  let discovered: Awaited<ReturnType<typeof listCleanupGitWorktrees>>
+  try {
+    discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, signal)
+  } catch (error) {
+    if (error instanceof WorkspaceCleanupScanCancelledError) {
+      throw error
+    }
+    return handleRepoWorktreeListError({
+      repo,
+      targeted: targetWorktreeIds !== undefined,
+      scannedAt,
+      error,
+      onErrors
+    })
+  }
+  const { route, gitWorktrees, localGitOptions } = discovered
+
+  if (route.kind === 'ssh') {
+    // Full lists retain unreachable workspaces as blocked; legacy scans omit uninspectable hosts.
+    const candidates =
+      targetWorktreeIds || includeAllWorkspaces
+        ? synthesizeDisconnectedSshCleanupCandidates(
+            store,
+            repo,
+            scannedAt,
+            repoOwnerCount,
+            targetWorktreeIds,
+            includeAllWorkspaces
+          )
+        : []
+    onWorktreesDiscovered?.(candidates.length)
+    for (const candidate of candidates) {
+      onCandidateScanned?.(candidate)
+    }
+    return { scannedAt, candidates, errors: [] }
+  }
+
+  const mergedWorktrees =
+    repoIsFolder && includeAllWorkspaces
+      ? listWorkspaceCleanupFolderWorkspaces(store, repo, repoOwnerCount)
+      : gitWorktrees.map((gitWorktree) => {
+          const worktreeId = `${repo.id}::${gitWorktree.path}`
+          // Host-qualified first: the same repoId::path is a different checkout on each host.
+          const hostMeta = readWorktreeMetaForHost(store, worktreeId, route.hostId)
+          const meta = store.getWorktreeMeta(worktreeId)
+          const ownedMeta =
+            hostMeta ?? (isWorktreeMetaOwnedByRepo(repo, meta, repoOwnerCount) ? meta : undefined)
+          return mergeWorktree(repo.id, gitWorktree, ownedMeta, repo.displayName)
+        })
+  // Full-list views filter client-side; age thresholds here would hide workspaces from every view.
+  const candidateWorktrees = targetWorktreeIds
+    ? mergedWorktrees.filter((worktree) => targetWorktreeIds.has(worktree.id))
+    : mergedWorktrees.filter((worktree) =>
+        shouldScanBroadWorkspaceCleanupWorktree({
+          includeAllWorkspaces,
+          repoIsFolder,
+          worktree,
+          scannedAt
+        })
+      )
   // Discover all targeted/full-list rows upfront so progress does not stay near 100%.
   const reportDiscoveredUpfront = targetWorktreeIds !== undefined || includeAllWorkspaces
   if (reportDiscoveredUpfront && candidateWorktrees.length > 0) {
     onWorktreesDiscovered?.(candidateWorktrees.length)
-  }
-  let repoBotHoldsPromise: Promise<ManualScanBotHoldsSnapshot | null> | undefined
-  const getRepoBotHolds = (): Promise<ManualScanBotHoldsSnapshot | null> | null => {
-    if (!botHoldsPass || candidateWorktrees.length === 0) {
-      return null
-    }
-    if (!repoBotHoldsPromise) {
-      repoBotHoldsPromise = botHoldsPass.forRepo(repo, candidateWorktrees)
-      // Observe rejections so an abort in candidate scanning never leaves an unhandled rejection.
-      void repoBotHoldsPromise.catch(() => {})
-    }
-    return repoBotHoldsPromise
-  }
-  if (reportDiscoveredUpfront) {
-    getRepoBotHolds()
   }
   // Stat cannot cancel: after one timeout, use persisted activity rather than queueing more work on a hung mount.
   let activityStatsUnavailable = false
@@ -228,8 +246,7 @@ async function scanLocalRepoWorkspaces(
     createWorkspaceCleanupReleasedWorkerLookup(
       store,
       getOrchestrationDb,
-      candidateWorktrees.map((worktree) => worktree.id),
-      signal
+      candidateWorktrees.map((worktree) => worktree.id)
     )
   const candidatesWithSkipped = await mapWorkspaceCleanupWithConcurrency(
     candidateWorktrees,
@@ -263,7 +280,7 @@ async function scanLocalRepoWorkspaces(
       if (!reportDiscoveredUpfront) {
         onWorktreesDiscovered?.(1)
       }
-      const rawCandidate = await buildWorkspaceCleanupCandidate({
+      const candidate = await buildWorkspaceCleanupCandidate({
         repo,
         worktree: worktreeWithActivity,
         scannedAt,
@@ -287,10 +304,6 @@ async function scanLocalRepoWorkspaces(
         console.error('Workspace cleanup candidate scan failed', error)
         return buildWorkspaceCleanupCandidateFromError(repo, worktreeWithActivity, scannedAt)
       })
-      const botHolds = await getRepoBotHolds()
-      const candidate = botHolds
-        ? await botHolds.annotateCandidate(repo, rawCandidate)
-        : rawCandidate
       onCandidateScanned?.(candidate)
       return candidate
     }
@@ -299,5 +312,5 @@ async function scanLocalRepoWorkspaces(
     (candidate): candidate is WorkspaceCleanupCandidate => candidate !== null
   )
 
-  return { scannedAt, candidates, errors: [] }
+  return { scannedAt, candidates, errors }
 }

@@ -256,7 +256,6 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
           deleteBranch,
-          verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch,
           isArchive: Boolean(options.archive),
           requestedDeleteBranch: options.deleteBranch,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,

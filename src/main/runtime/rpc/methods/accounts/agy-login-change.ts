@@ -19,7 +19,6 @@ import {
 } from '../../../../antigravity/antigravity-host-acp'
 import { sharedAgyLaunchHome, type AgyLaunchSettingsRuntime } from './antigravity-chat-backend'
 import type { AntigravityAccountTarget } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
 
 function antigravityOrcaHomeCatalogFingerprints(): string[] {
   const data = getProfileUserDataPath()
@@ -83,17 +82,4 @@ export async function refreshAntigravityUsageAfterSignIn(
       outgoingAccountId ? { outgoingAccountId } : undefined
     )
     .catch(() => {})
-}
-
-/** Orca's sign-in had agy rewrite its keychain item in place, so the login read before it no
- *  longer names it. Pre-spawn clears pass `strict: true` so sign-in never runs with stale cache. */
-export async function forgetAgyLoginRead(strict = false): Promise<void> {
-  try {
-    await (await getAntigravityAccountService({ runtime: 'host' })).forgetLogin()
-  } catch (error) {
-    if (strict) {
-      throw error
-    }
-    console.warn("[antigravity] agy's previous login wasn't forgotten:", error)
-  }
 }

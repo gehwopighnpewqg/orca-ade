@@ -1,5 +1,6 @@
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
+import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import type { GetStatusOptions } from './get-status-options'
 import { listUntrackedDirectoryFiles, readUntrackedScan } from './status-untracked-directories'
@@ -125,7 +126,7 @@ async function streamStatusPorcelain(
       admissionTier: options.admissionTier,
       preferWslDirectGit: true,
       // Read-only polls must not compete with terminal Git for index.lock.
-      optionalLocksDisabled: true,
+      env: gitOptionalLocksDisabledEnv(),
       signal: options.signal,
       onStdout: (chunk) => parser.update(chunk, limit)
     })

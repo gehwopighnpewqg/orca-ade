@@ -172,13 +172,8 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       capturePresentation: presentation,
       ...(composerScopeKey
         ? {
-            returnToComposer: (itemId, message) =>
-              returnMobileNativeChatMessageToComposer(
-                composerScopeKey,
-                `rewound-${itemId}`,
-                message.blocks,
-                message.skills
-              )
+            returnToComposer: (itemId, blocks) =>
+              returnMobileNativeChatMessageToComposer(composerScopeKey, `rewound-${itemId}`, blocks)
           }
         : {}),
       // A dropped link (the app in the background) reads nothing, so a late reset isn't a failure.

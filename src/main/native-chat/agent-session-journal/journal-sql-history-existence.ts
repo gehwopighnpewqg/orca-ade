@@ -5,9 +5,7 @@ import type {
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isPromptCommand } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import { SEND_EFFECTIVE_FENCE_SQL } from './database/journal-submission-window-indexes'
 import type { JournalContinuedPayload } from './journal-reads'
-import { hasJournalTableIndex } from './journal-sql-index-presence'
 import { hasJournalStoredOutput } from './journal-stored-output'
 import { fitOversizedItemToBudget } from './journal-sql-continuation-payload'
 import {
@@ -87,26 +85,22 @@ export function hasAcceptedOrdinarySubmissionAfter(
   beforeFence: number,
   excludeItemId: string
 ): boolean {
-  // Seeks the fence range when built; falls back to the accepted-send index with the exact same predicate.
-  const indexName = hasJournalTableIndex(
-    db,
-    'journal_submission_attempts',
-    'journal_submission_accepted_fence'
-  )
-    ? 'journal_submission_accepted_fence'
-    : 'journal_submission_acceptance'
   const rows = db
     .prepare(
-      `SELECT item_id, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
-        FROM journal_submission_attempts INDEXED BY ${indexName}
+      `SELECT item_id, COALESCE(handover_fence, dispatch_fence) AS effective_fence
+        FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
         WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
           AND accepted_sequence IS NOT NULL AND item_id<>?
-          AND ${SEND_EFFECTIVE_FENCE_SQL}>=? AND ${SEND_EFFECTIVE_FENCE_SQL}<?`
+        ORDER BY accepted_sequence DESC`
     )
-    .iterate(target.sessionId, target.epoch, excludeItemId, minFence, beforeFence)
+    .iterate(target.sessionId, target.epoch, excludeItemId)
   let attemptBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   let itemBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   for (const row of rows) {
+    const rowFence = Number(row.effective_fence)
+    if (rowFence < minFence || rowFence >= beforeFence) {
+      continue
+    }
     const itemId = String(row.item_id)
     attemptBodyStmt ??= db.prepare(
       `SELECT admission_body_json FROM journal_submission_attempts

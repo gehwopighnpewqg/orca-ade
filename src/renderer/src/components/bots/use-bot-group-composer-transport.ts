@@ -107,14 +107,6 @@ export function useBotGroupComposerTransport({
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     sendOut: sending,
-    ...(sending
-      ? {
-          sendBlockedReason: t(
-            'components.native-chat.composer.sendingPreviousMessage',
-            'Sending your previous message…'
-          )
-        }
-      : {}),
     send: async (text, attachments) => {
       if (!group || sending) {
         return false

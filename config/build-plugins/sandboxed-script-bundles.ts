@@ -8,9 +8,7 @@ import {
 
 type BundledScript = { code: string; moduleIds: string[] }
 
-const SANDBOXED_MINIFY: 'oxc' | false = process.env.ORCA_UNMINIFIED_MAIN === '1' ? false : 'oxc'
-
-// Keep ASCII escapes so V8 stores preload scripts as one-byte strings in every renderer.
+// Unminified preload keeps dependency JSDoc whose em dashes would force two-byte storage in every renderer.
 export const ONE_BYTE_UNMINIFIED_OUTPUT = {
   charset: 'ascii',
   comments: { legal: true, annotation: true, jsdoc: false }
@@ -59,7 +57,7 @@ async function bundleScript(
     logLevel: 'silent',
     build: {
       write: false,
-      minify: SANDBOXED_MINIFY,
+      minify: false,
       target: 'es2022',
       lib: {
         entry: resolve(entry),

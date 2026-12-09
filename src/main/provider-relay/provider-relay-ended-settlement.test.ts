@@ -355,7 +355,7 @@ afterEach(async () => {
 })
 
 describe('ended kept-relay settlement across unproven close and recovery', () => {
-  it('treats an exited relay with unproven tree close as gone, never attaches to it, and retries close in the background', async () => {
+  it('refuses restart while tree close stays unproven, never attaches to the exited relay, and recovers once close succeeds', async () => {
     registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
     const chatKey = `chat-56535-${Date.now()}`
     chatKeys.push(chatKey)
@@ -395,35 +395,33 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
         { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
       )
 
-    // Exited relay with unproven tree close settles as gone without attaching and retries close in the background.
+    // While descendant tree is still live: send refuses without attaching to the exited relay.
     calls.length = 0
-    await expect(tryReattach()).resolves.toBeNull()
-    await turns()
+    await expect(tryReattach()).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
     expect(calls).not.toContain('relayAttach')
     expect(calls).toContain('relayClose')
     expect(calls.filter((call) => call === 'relayList')).toHaveLength(1)
     expect(keptRunningProviderRelayPid(chatKey)).toBeNull()
     expect(keptProviderRelaySpawnToken(chatKey)).toBeNull()
+    expect(providerRelayKeptFromLastRun(chatKey)).toBe(true)
 
-    // Launch rebind sees the exited relay as ended rather than unreachable.
+    // Launch rebind while tree is still live also refuses as unreachable, not exited.
     calls.length = 0
     await expect(withProviderRelayRebind(chatKey, tryReattach)).rejects.toBeInstanceOf(
-      KeptProviderRelayEndedError
+      KeptProviderRelayUnreachableError
     )
-    await turns()
     expect(calls).not.toContain('relayAttach')
-    expect(calls).toContain('relayClose')
     expect(calls.filter((call) => call === 'relayList')).toHaveLength(1)
     expect(host.list([relayId]).relays[0]?.attached).toBe(false)
 
-    // A later retried close that proves tree exit removes the relay from the daemon.
+    // Once the descendant tree exits, the next send retries close, removes the relay, and allows a fresh launch.
     calls.length = 0
     await expect(tryReattach()).resolves.toBeNull()
-    await vi.waitFor(() => expect(host.list([relayId]).relays).toHaveLength(0))
     expect(calls).not.toContain('relayAttach')
     expect(calls).toContain('relayClose')
     expect(calls.filter((call) => call === 'relayList')).toHaveLength(1)
     expect(keptRunningProviderRelayPid(chatKey)).toBeNull()
+    expect(host.list([relayId]).relays).toHaveLength(0)
   })
 
   it('still refuses a live relay held by another client without closing or attaching', async () => {
@@ -488,7 +486,7 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(calls).not.toContain('relayAttach')
     expect(calls).toContain('relayClose')
     expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
-    await vi.waitFor(() => expect(host.list([relayId]).relays).toHaveLength(0))
+    expect(host.list([relayId]).relays).toHaveLength(0)
   })
 
   it('settles in O(1) without full relayList across 100 relays and rejects a switched daemon start', async () => {
@@ -515,27 +513,27 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(info.treeCloseUnproven).toBe(true)
     const relay = { channel, info, daemonInstance: INSTANCE }
 
-    // Same daemon returning { closed: false } on an exited relay settles as gone in O(1) with 0 relayList calls.
+    // Same daemon returning { closed: false } settles in O(1) with 0 relayList calls.
     calls.length = 0
     listPayloads.length = 0
     await expect(
       settleEndedKeptProviderRelay(chatKey, relay, { connected: true })
-    ).resolves.toBeNull()
+    ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
     expect(calls).toEqual(['relayClose'])
     expect(listPayloads).toHaveLength(0)
 
-    // Older daemon returning {} with endedSince falls back to single-relay filtered list, never listing the 100 others.
+    // Older daemon returning {} falls back to single-relay filtered list, never listing the 100 others.
     setOmitCloseFlag(true)
     calls.length = 0
     listPayloads.length = 0
     await expect(
-      settleEndedKeptProviderRelay(chatKey, relay, { connected: true, endedSince: true })
-    ).resolves.toBeNull()
+      settleEndedKeptProviderRelay(chatKey, relay, { connected: true })
+    ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
     expect(calls).toEqual(['relayClose', 'relayList'])
     expect(listPayloads).toEqual([{ relayIds: [targetId] }])
     setOmitCloseFlag(false)
 
-    // A channel reconnected to another daemon start must NOT trust it when verification is needed, and falls back to the run gate.
+    // A channel reconnected to another daemon start must NOT trust it, and falls back to the run gate.
     setInstance('daemon-start-different')
     let gateCalls = 0
     installProviderRelayRunGate(async () => {
@@ -544,7 +542,7 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     })
     calls.length = 0
     await expect(
-      settleEndedKeptProviderRelay(chatKey, relay, { connected: true, endedSince: true })
+      settleEndedKeptProviderRelay(chatKey, relay, { connected: true })
     ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
     expect(calls).toEqual([])
     expect(gateCalls).toBe(1)
@@ -714,20 +712,18 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     const chatKey = `chat-acp-version-${Date.now()}`
     chatKeys.push(chatKey)
     let childStdout: PassThrough | null = null
-    const { dir, host, client, calls, setOmitCloseFlag, setAdvertiseClosesFinished } =
-      await createTestHost({
-        prefix: 'orca-relay-acp-version-',
-        closeResults: [
-          { root: 'exited', tree: 'live' },
-          { root: 'exited', tree: 'live' },
-          { root: 'exited', tree: 'live' },
-          { root: 'exited', tree: 'exited' }
-        ],
-        keepStdoutOpenOnExit: true,
-        onCreated: (stdout) => {
-          childStdout = stdout
-        }
-      })
+    const { dir, host, calls, setAdvertiseClosesFinished } = await createTestHost({
+      prefix: 'orca-relay-acp-version-',
+      closeResults: [
+        { root: 'exited', tree: 'live' },
+        { root: 'exited', tree: 'live' },
+        { root: 'exited', tree: 'exited' }
+      ],
+      keepStdoutOpenOnExit: true,
+      onCreated: (stdout) => {
+        childStdout = stdout
+      }
+    })
     // Simulate a surviving v67 (pre-#56229) daemon that omits closesFinishedRelays and outputEnded.
     setAdvertiseClosesFinished(false)
     const relayId = await spawnTestRelay(host, dir, chatKey, 'acp-opens-ended')
@@ -788,28 +784,25 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
       })
     })
 
-    // Settling via verifySingleRelay on a pre-outputEnded daemon returning {} must keep relayExit evidence while still listed.
-    setOmitCloseFlag(true)
-    await expect(
-      settleEndedKeptProviderRelay(
-        chatKey,
-        {
-          channel: providerRelayChannel(client),
-          info: host.list([relayId]).relays[0],
-          daemonInstance: INSTANCE,
-          reportsOutputEnded: false
-        },
-        { connected: true, endedSince: true }
-      )
-    ).resolves.toBeNull()
-    setOmitCloseFlag(false)
-    expect(host.list([relayId]).relays).toHaveLength(1)
-
-    // After relayExit proved stdout ended and unread output is acked, the v67 relay is gone even if treeCloseUnproven is set.
-    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
+    // After relayExit proved stdout ended and unread output is acked, the v67 relay is no longer attachable.
+    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
     expect(keptRunningProviderRelayPid(chatKey)).toBeNull()
+    expect(providerRelayKeptFromLastRun(chatKey)).toBe(true)
 
-    // Version probe runs once and skippedForKept stays false without waiting on tree proof.
+    // While tree close is still unproven: checkAcpLaunchVersion refuses without spawning --version.
+    await expect(
+      checkAcpLaunchVersion(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test checks version probe gating with minimal AcpLaunchSpec fields.
+        spec as never,
+        { command: '/usr/bin/acp', prefixArgs: [], cwd: dir, env: {}, chat: chatKey },
+        true,
+        probe
+      )
+    ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+    expect(versionReads).toBe(0)
+    expect(providerRelayKeptFromLastRun(chatKey)).toBe(true)
+
+    // Once close succeeds on pre-outputEnded daemon: relay settles, version probe runs once, and skippedForKept stays false.
     const checked = await checkAcpLaunchVersion(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test checks version probe gating with minimal AcpLaunchSpec fields.
       spec as never,
@@ -821,8 +814,8 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(versionReads).toBe(1)
     expect(takeAcpKeptVersionSkip(chatKey)).toBe(false)
     expect(keptProviderRelay(chatKey)).toBeUndefined()
+    expect(host.list([relayId]).relays).toHaveLength(0)
     expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
-    await vi.waitFor(() => expect(host.list([relayId]).relays).toHaveLength(0))
   })
 
   it('selects refusal reason from the single verification snapshot when saved info.exit was null', async () => {
@@ -844,11 +837,11 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
       settleEndedKeptProviderRelay(chatKey, staleRelay, { connected: true })
     ).rejects.toMatchObject({ code: 'attach-failed' })
 
-    // Once the relay exits with unproven tree close, the same stale info settles as gone.
+    // Once the relay exits with unproven tree close, the same stale info reports tree-close-unproven.
     await expect(host.close(relayId, undefined)).resolves.toBe(false)
     expect(host.list([relayId]).relays[0]).toMatchObject({ treeCloseUnproven: true })
     await expect(
       settleEndedKeptProviderRelay(chatKey, staleRelay, { connected: true })
-    ).resolves.toBeNull()
+    ).rejects.toMatchObject({ code: 'tree-close-unproven' })
   })
 })

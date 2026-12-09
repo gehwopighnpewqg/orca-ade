@@ -55,7 +55,7 @@ function returnTargetToComposer(input: AgentSessionRewindInput, itemId: string):
   if (!input.returnToComposer || target?.body.kind !== 'message') {
     return false
   }
-  input.returnToComposer(itemId, target.body)
+  input.returnToComposer(itemId, target.body.blocks)
   return true
 }
 

@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 
 import { expect, it } from 'vitest'
-import { isLinkEditorShortcut } from './rich-markdown-link-editor-shortcut'
-import { handleRichMarkdownLinkShortcut } from './rich-markdown-link-shortcut'
+import { handleRichMarkdownLinkShortcut, isLinkEditorShortcut } from './rich-markdown-link-shortcut'
 
 function key(init: KeyboardEventInit): KeyboardEvent {
   return new KeyboardEvent('keydown', init)

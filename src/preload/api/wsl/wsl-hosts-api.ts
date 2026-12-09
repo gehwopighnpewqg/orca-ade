@@ -31,8 +31,6 @@ export type WslHostsPreloadApi = {
     intent?: WslHostConnectIntent
     pastLiveTerminals?: WslHostPastLiveTerminals
     withdrawPendingRemoval?: boolean
-    /** The user's own click: may pair with a distro the registry shows replaced. */
-    acceptReplacedDistro?: boolean
   }) => Promise<void>
   getStatuses: () => Promise<WslHostStatus[]>
   onStatusChanged: (callback: (status: WslHostStatus) => void) => () => void

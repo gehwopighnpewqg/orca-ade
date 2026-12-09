@@ -119,7 +119,6 @@ export function useClientHostedBrowserAnnotate(
 
   return {
     bindGuest,
-    markupOverlayVisible: showOverlay,
     tools: {
       elementTools: { ...annotate.elementTools, onStartIntent: toolSwitch.toggleTool },
       markup: {

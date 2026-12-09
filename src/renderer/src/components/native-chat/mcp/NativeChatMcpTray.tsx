@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -15,7 +15,10 @@ import type {
   AgentSessionMcpResult,
   AgentSessionMcpServer
 } from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
-import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
+import {
+  createAgentSessionMcpPanelHook,
+  type AgentSessionMcpPanelState
+} from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
 import {
   groupAgentSessionMcpServers,
   uncheckedOrcaMcpServerIds,
@@ -46,7 +49,13 @@ import {
 } from './NativeChatMcpServerRow'
 import { useDeferredPending } from './use-deferred-pending'
 import { useOrcaMcpProblems } from './use-orca-mcp-problems'
-import { useDesktopAgentSessionMcpPanel } from './use-remote-agent-mcp-loopback'
+
+const useAgentSessionMcpPanel = createAgentSessionMcpPanelHook({
+  useCallback,
+  useEffect,
+  useRef,
+  useState
+})
 
 // Sign-in belongs in the user's browser, where their accounts are.
 const openSignInPage = (url: string): void => {
@@ -92,12 +101,8 @@ export function NativeChatMcpTray({
       setListChanges((count) => count + 1)
     }, hostId)
   }, [hostId, managed])
-  const panel = useDesktopAgentSessionMcpPanel({
-    host,
-    call,
-    refreshKey: `${opens}:${phase}:${listChanges}`,
-    reconnectFeedback: managed,
-    openBrowser: openSignInPage
+  const panel = useAgentSessionMcpPanel(call, openSignInPage, `${opens}:${phase}:${listChanges}`, {
+    reconnectFeedback: managed
   })
   const readAgain = panel.retry
   const [retrying, setRetrying] = useState(false)
@@ -132,7 +137,7 @@ export function NativeChatMcpTray({
         hostName={hostName}
         signInWithOrca={signInWithOrca}
         agentLabel={agentLabel}
-        runtime={panel.runtime}
+        runtime={host.kind === 'local' ? 'local' : 'remote'}
         run={(operation) => void panel.run(operation)}
         retry={retry}
         retrying={retrying}

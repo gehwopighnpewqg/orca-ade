@@ -145,7 +145,7 @@ export class ConnectorCloud {
    */
   status(): ConnectorCloudStatus {
     if (!this.activeAccount() || this.needsSignIn()) {
-      return this.options.isFenced() ? 'unreachable' : 'signed-out'
+      return 'signed-out'
     }
     if (!this.client) {
       return 'ok'

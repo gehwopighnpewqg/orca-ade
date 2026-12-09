@@ -3,7 +3,6 @@ import { delimiter, win32 as pathWin32 } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import {
-  PROBE_MARKER_ENV_VAR,
   resolveProfileLoadingFallbackShell,
   resolveProfileLoadingShell,
   withLaunchPath
@@ -141,14 +140,7 @@ function spawnShellAndReadEnvironment(
   return new Promise((resolve) => {
     let settled = false
     const chunks: Buffer[] = []
-    const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
-    const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
-    const child = spawnProcess({
-      program: shell,
-      args,
-      env: childEnv,
-      detached: shellProbeDetached()
-    })
+    const child = spawnProcess({ program: shell, args, env, detached: shellProbeDetached() })
     const lifetime = bindShellProbeLifetime(child)
     const finish = (value: NodeJS.ProcessEnv | null): void => {
       if (settled) {
@@ -172,14 +164,11 @@ function spawnShellAndReadEnvironment(
     child.on('error', () => finish(null))
     child.on('close', () => {
       const output = Buffer.concat(chunks)
-      const parsed =
+      finish(
         process.platform === 'win32'
           ? parsePowerShellEnvironment(output)
           : parsePosixEnvironment(output)
-      if (parsed && !hadProbeMarker) {
-        delete parsed[PROBE_MARKER_ENV_VAR]
-      }
-      finish(parsed)
+      )
     })
   })
 }

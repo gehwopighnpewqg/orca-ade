@@ -74,7 +74,6 @@ export function useMobileStructuredQueuedMessageControls(args: {
   skillsCapable?: boolean
   composerScopeKey?: string | null
   reorderCapable?: boolean
-  chatAgent?: string
   agentName?: string
   journalItems?: readonly AgentJournalRenderItem[]
   /** The chat draws a loaded transcript, so newly arriving agent mail is announced. */
@@ -123,7 +122,6 @@ export function useMobileStructuredQueuedMessageControls(args: {
   const allCards = useMemo(() => {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
       agentWorking,
-      chatAgent: args.chatAgent,
       queuePaused,
       agentName: args.agentName,
       statedFailures: failureItems ? agentSessionVisibleFailureFacts(failureItems) : [],
@@ -131,11 +129,13 @@ export function useMobileStructuredQueuedMessageControls(args: {
     })
     // Preview changes display order; published membership and current handoff visibility stay intact.
     const visibleById = new Map(visibleCards.map((card) => [card.messageId, card]))
-    return (orderedMessages ?? []).flatMap((message) => visibleById.get(message.messageId) ?? [])
+    return (orderedMessages ?? []).flatMap((message) => {
+      const card = visibleById.get(message.messageId)
+      return card ? [card] : []
+    })
   }, [
     agentWorking,
     args.agentName,
-    args.chatAgent,
     failureItems,
     hostUpdate,
     orderedMessages,

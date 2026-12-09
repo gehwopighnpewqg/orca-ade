@@ -1,4 +1,5 @@
-import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
+import type { LinearClient } from '@linear/sdk'
+import { createLinearClient } from '../requests/linear-sdk'
 import type {
   LinearIssueRelationship,
   LinearIssueRelationWriteResult

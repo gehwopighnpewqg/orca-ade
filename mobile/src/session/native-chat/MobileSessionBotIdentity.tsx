@@ -4,8 +4,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import {
   MobileNativeChatBotIdentityContext,
-  MobileNativeChatBotWaitsContext,
-  MobileNativeChatInBotChatContext
+  MobileNativeChatBotWaitsContext
 } from './mobile-native-chat-bot-identity'
 import { waitHostRead } from '../../../../src/shared/automations/automation-chat-row'
 import { useMobileBotChatIdentity } from './use-mobile-bot-chat-identity'
@@ -53,19 +52,17 @@ export function MobileSessionBotIdentity({
     openSheet
   )
   return (
-    <MobileNativeChatInBotChatContext.Provider value={controller.routeBot !== null}>
-      <MobileNativeChatBotIdentityContext.Provider value={turnBot}>
-        <MobileNativeChatBotWaitsContext.Provider value={waits}>
-          <MobileSlackMirrorContext.Provider value={slackMirror}>
-            {children}
-            <MobileSlackMirrorSheet
-              mirror={slackMirror}
-              open={sheetOpen && slackMirror !== null}
-              onClose={() => setSheetOpen(false)}
-            />
-          </MobileSlackMirrorContext.Provider>
-        </MobileNativeChatBotWaitsContext.Provider>
-      </MobileNativeChatBotIdentityContext.Provider>
-    </MobileNativeChatInBotChatContext.Provider>
+    <MobileNativeChatBotIdentityContext.Provider value={turnBot}>
+      <MobileNativeChatBotWaitsContext.Provider value={waits}>
+        <MobileSlackMirrorContext.Provider value={slackMirror}>
+          {children}
+          <MobileSlackMirrorSheet
+            mirror={slackMirror}
+            open={sheetOpen && slackMirror !== null}
+            onClose={() => setSheetOpen(false)}
+          />
+        </MobileSlackMirrorContext.Provider>
+      </MobileNativeChatBotWaitsContext.Provider>
+    </MobileNativeChatBotIdentityContext.Provider>
   )
 }

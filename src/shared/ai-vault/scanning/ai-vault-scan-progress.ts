@@ -1,4 +1,4 @@
-import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
+import type { AiVaultAgent } from '../contracts/ai-vault-types'
 
 /** One agent's history as counted while its folders and databases are listed. */
 export type AiVaultScanAgentProgress = {
@@ -39,11 +39,4 @@ export type AiVaultScanProgressUpdate = {
   progress: AiVaultScanProgress | null
 }
 
-export type AiVaultScanPartialSessionsUpdate = {
-  scanKey: string
-  scanId: string
-  sessions: AiVaultSession[]
-}
-
 export const AI_VAULT_SCAN_PROGRESS_CHANNEL = 'aiVault:scanProgress'
-export const AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL = 'aiVault:scanPartialSessions'

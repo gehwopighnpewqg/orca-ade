@@ -45,7 +45,7 @@ export type QueuedMessageCardHold =
   | 'queue-paused'
   | 'paused'
   | 'returned'
-  /** Still in flight to the host: not editable yet, while Send now and Delete arm for settlement. */
+  /** Disable actions until the host replaces this sending card under the same id. */
   | 'sending'
 
 export type QueuedMessageCard = {
@@ -74,10 +74,6 @@ export type QueuedMessageCard = {
   itemOwner?: BotItemOwner
   /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
   typist?: PersonTypist
-  /** The agent this card will run on, when it differs from the one running before it. */
-  switchesTo?: string
-  /** Targets a different agent than the chat currently runs; cannot steer or send while busy. */
-  targetsOtherAgent?: true
 }
 
 export function queuedMessageCardText(body: AgentSessionQueuedMessage['body']): string {
@@ -94,8 +90,6 @@ export function queuedMessageCardImages(
 type QueuedMessageCardSession = {
   queuePaused?: boolean
   agentWorking?: boolean
-  /** The chat's current agent, used to tag cards that will switch to another agent. */
-  chatAgent?: string
   /** Draw a steer on its way into the running turn as the person's message, not as a card. */
   steersInTranscript?: true
 }
@@ -130,24 +124,8 @@ export function projectQueuedMessageCards(
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
     .sort((left, right) => left.position - right.position)
   // Establish semantic membership before handoff filtering, including during catch-up.
-  let agent = session.chatAgent
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
-    const targetsOtherAgent =
-      message.targetAgent !== undefined &&
-      session.chatAgent !== undefined &&
-      message.targetAgent !== session.chatAgent
-    let switchesTo: string | undefined
-    if (message.targetAgent) {
-      // Returned/paused cards will not auto-drain ahead of waiting cards, so compare them against chatAgent without advancing the cursor.
-      const priorAgent = resumeEligible ? agent : session.chatAgent
-      if (priorAgent !== undefined && message.targetAgent !== priorAgent) {
-        switchesTo = message.targetAgent
-      }
-      if (resumeEligible) {
-        agent = message.targetAgent
-      }
-    }
     const hold: QueuedMessageCardHold =
       message.state === 'returned'
         ? 'returned'
@@ -182,12 +160,12 @@ export function projectQueuedMessageCards(
       hold,
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
-      ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined || targetsOtherAgent) && session.agentWorking
-        ? { waitsForAgent: true as const }
+      ...(message.body.command !== undefined
+        ? {
+            command: true as const,
+            ...(session.agentWorking ? { waitsForAgent: true as const } : {})
+          }
         : {}),
-      ...(switchesTo !== undefined ? { switchesTo } : {}),
-      ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),
       ...(message.returnedRejection !== undefined
@@ -266,21 +244,11 @@ export function queuedMessagesQueuePause(
   return agentMailWaiting || cards.some((card) => card.resumeEligible) ? queuePause : null
 }
 
-/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands and cross-agent cards never steer. */
+/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands never steer. */
 export function queuedMessageCardSteers(
-  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent'>
+  card: Pick<QueuedMessageCard, 'hold' | 'command'>
 ): boolean {
-  return (
-    card.hold !== 'paused' && card.hold !== 'returned' && !card.command && !card.targetsOtherAgent
-  )
-}
-
-/** The first eligible waiting card that will move the chat to another agent, or null. */
-export function queuedAgentSwitch(
-  cards: readonly QueuedMessageCard[]
-): { agent: string; messageId: string } | null {
-  const match = cards.find((card) => card.resumeEligible && card.switchesTo !== undefined)
-  return match?.switchesTo ? { agent: match.switchesTo, messageId: match.messageId } : null
+  return card.hold !== 'paused' && card.hold !== 'returned' && !card.command
 }
 
 /** The card Cmd/Ctrl+Shift+Enter steers: the head only, never one behind it. */
@@ -288,7 +256,7 @@ export function headSteerableQueuedMessageCard(
   cards: readonly QueuedMessageCard[]
 ): QueuedMessageCard | null {
   const head = cards[0]
-  return head && queuedMessageCardSteers(head) ? head : null
+  return head && head.hold !== 'sending' && queuedMessageCardSteers(head) ? head : null
 }
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */

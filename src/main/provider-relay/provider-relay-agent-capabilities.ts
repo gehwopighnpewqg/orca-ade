@@ -84,6 +84,7 @@ export function providerRelayMayKeep(provider: string, ownerOnLocalHost: boolean
 export function keptProviderRelayOutstanding(info: ProviderRelayInfo): boolean {
   return (
     info.exit === null ||
+    info.treeCloseUnproven === true ||
     (providerRelayAgentOpensEnded(info.agent) && keptProviderRelayUnread(info))
   )
 }

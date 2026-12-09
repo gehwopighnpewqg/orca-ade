@@ -30,7 +30,6 @@ export type MarkdownLinkTarget =
       relativePath?: string
       line?: number
       column?: number
-      anchor?: string
     }
 
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.mdx', '.markdown'])
@@ -135,8 +134,6 @@ export function resolveMarkdownLinkTarget(
   }
   const line = hashParsed?.line ?? trailing.line
   const column = hashParsed ? (hashParsed.column ?? undefined) : trailing.column
-  // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
-  const anchor = hashParsed || resolved.hash.length < 2 ? undefined : resolved.hash.slice(1)
 
   if (
     worktreeRoot !== null &&
@@ -150,7 +147,8 @@ export function resolveMarkdownLinkTarget(
       relativePath,
       line,
       column,
-      anchor
+      // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
+      anchor: hashParsed || resolved.hash.length < 2 ? undefined : resolved.hash.slice(1)
     }
   }
 
@@ -169,8 +167,7 @@ export function resolveMarkdownLinkTarget(
     absolutePath: pathForClassification,
     relativePath,
     line,
-    column,
-    anchor
+    column
   }
 }
 

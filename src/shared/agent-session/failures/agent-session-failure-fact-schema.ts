@@ -13,7 +13,6 @@ export const AgentSessionFailureFactSchema = lazyZodSchema(() =>
       .object({ agent: z.string(), option: z.string(), problem: z.string() })
       .optional(),
     requestTimeout: z.looseObject({}).optional(),
-    agentUpdate: z.string().max(64).optional(),
-    agentSwitch: z.object({ toAgent: z.string(), cause: z.string() }).optional()
+    agentUpdate: z.string().max(64).optional()
   })
 )

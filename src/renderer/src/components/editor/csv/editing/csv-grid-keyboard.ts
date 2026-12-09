@@ -1,9 +1,6 @@
 import type { KeyboardEvent } from 'react'
 import type { CsvCellSelection } from '../grid/csv-cell-selection'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
-import { canReadCsvClipboardProgrammatically } from './clipboard/useCsvClipboard'
 
 export function csvGridKeyDown(
   event: KeyboardEvent<HTMLDivElement>,
@@ -47,22 +44,16 @@ export function csvGridKeyDown(
     }
     return
   }
-  const platform = getShortcutPlatform()
-  const modifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
-  const key = modifier && !event.altKey ? keyTokenFromInput(event, platform) : null
-  if (key === 'C' || key === 'V' || key === 'A') {
-    // Let the browser's native paste event deliver clipboardData when programmatic read is unavailable.
-    if (key === 'V' && !canReadCsvClipboardProgrammatically()) {
-      return
-    }
+  const modifier = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
+  if (modifier && ['c', 'v', 'a'].includes(event.key.toLowerCase())) {
     event.preventDefault()
-    if (key === 'C') {
+    if (event.key.toLowerCase() === 'c') {
       void copy()
     }
-    if (key === 'V') {
+    if (event.key.toLowerCase() === 'v') {
       void paste()
     }
-    if (key === 'A' && columns) {
+    if (event.key.toLowerCase() === 'a' && columns) {
       selectAll({
         anchor: { row: 0, column: 0 },
         focus: { row: count, column: columns - 1 }

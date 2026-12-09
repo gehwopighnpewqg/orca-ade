@@ -2,7 +2,7 @@ import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
+import type { Hash } from 'node:crypto'
 import { openTranscriptReadStream } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   isZstdTranscriptPath,
@@ -34,7 +34,7 @@ type JsonlReadResult = {
   bytesRead: number
   skippedRecords: SkippedTranscriptRecord[]
   /** Hash of bytes [0, consumedThrough), present when the caller supplied one for [0, start). */
-  prefixHash?: PrefixHasher
+  prefixHash?: Hash
 }
 
 export type JsonlPrefixCheckpoints = {
@@ -53,7 +53,7 @@ export async function consumeCompleteJsonlLines(args: {
   drain?: () => Promise<void>
   onLineBytes?: (line: Buffer) => void
   /** Covers [0, start); extended through each complete line and returned for the new end. */
-  prefixHash?: PrefixHasher | null
+  prefixHash?: Hash | null
   prefixCheckpoints?: JsonlPrefixCheckpoints
   shouldStop?: () => boolean
   /** Concatenated standalone Zstd frames (DSH v4) can resume from a frame boundary byte offset. */
@@ -72,7 +72,7 @@ export async function consumeCompleteJsonlLines(args: {
   }
   const hash = args.prefixHash ?? null
   // Set once hash has absorbed a partial tail, so it no longer ends at consumedThrough.
-  let committedHash: PrefixHasher | null = null
+  let committedHash: Hash | null = null
   let consumedThrough = args.start
   let bytesRead = 0
   // A piece list avoids O(record^2) copying when one record spans many chunks.

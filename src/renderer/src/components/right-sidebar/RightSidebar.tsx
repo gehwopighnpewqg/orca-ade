@@ -57,6 +57,7 @@ import {
 import { useRightSidebarActivityItems } from './activity-bar/use-right-sidebar-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
 import { useWindowWidth } from './layout/use-window-width'
+import { useBotPanelMemory } from '../bots/use-bot-panel-memory'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
@@ -65,6 +66,7 @@ function RightSidebarInner(): React.JSX.Element {
   const contextPlugin = useActivityBarContextPlugin()
   const [sideContextMenuOpen, setSideContextMenuOpen] = useState(false)
   useUiLanguageRevision()
+  useBotPanelMemory()
   const hasDesktopWindowChrome = shouldRenderDesktopWindowChrome({
     platform: getRendererAppPlatform(),
     isWebClient: isPairedWebClientWindow()
@@ -335,11 +337,7 @@ function RightSidebarInner(): React.JSX.Element {
           rightSidebarOpen ? 'overflow-visible' : 'overflow-hidden'
         )}
       >
-        <div
-          data-right-sidebar-panel-column=""
-          className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden"
-          {...seamBand}
-        >
+        <div className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden" {...seamBand}>
           {activityBarPosition === 'top' ? (
             <RightSidebarTopActivityBar {...topActivityBarProps} />
           ) : (
@@ -422,4 +420,5 @@ function RightSidebarInner(): React.JSX.Element {
   )
 }
 
-export default React.memo(RightSidebarInner)
+const RightSidebar = React.memo(RightSidebarInner)
+export default RightSidebar

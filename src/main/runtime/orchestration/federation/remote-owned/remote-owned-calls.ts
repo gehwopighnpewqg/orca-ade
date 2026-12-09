@@ -21,8 +21,7 @@ export type RemoteOwnedRuntime = Pick<
   | 'readMachineName'
   | 'getRuntimeId'
   | 'notifyMessageArrived'
-> &
-  Partial<Pick<OrcaRuntimeService, 'coordinatorApprovalsEnabled'>>
+>
 
 /**
  * Every call this Orca makes about a Run it coordinates on a paired server: as that Run's
@@ -37,7 +36,6 @@ export async function callRemoteOwnedServer(
     params: unknown
     timeoutMs: number
     requestId?: string
-    asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
@@ -105,10 +103,6 @@ export async function callRemoteOwnedServer(
     }
   }
   requireLink(await runtime.resolveOrchestrationWorkerServer(link.environment_id))
-  const coordinatorApprovalsEnabled =
-    call.method === 'orchestration.approvalAnswer' &&
-    !call.asPerson &&
-    runtime.coordinatorApprovalsEnabled?.() === true
   return runtime.callOrchestrationWorkerServer(
     link.environment_id,
     call.method,
@@ -116,14 +110,11 @@ export async function callRemoteOwnedServer(
     call.timeoutMs,
     {
       ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: call.asPerson
-        ? undefined
-        : {
-            runId: link.run_id,
-            conversationId: link.conversation_id,
-            label: runtime.readMachineName(),
-            ...(coordinatorApprovalsEnabled ? { coordinatorApprovalsEnabled: true } : {})
-          }
+      orchestrationPeerRun: {
+        runId: link.run_id,
+        conversationId: link.conversation_id,
+        label: runtime.readMachineName()
+      }
     },
     {
       expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,

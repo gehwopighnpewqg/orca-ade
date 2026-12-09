@@ -82,8 +82,6 @@ export type AiVaultScanOptions = {
   executionHostId?: ExecutionHostId
   /** Search indexing reuses stats of quiet files between complete sweeps. */
   statCache?: SessionDiscoveryStatCache
-  /** Receives admitted sessions as they are parsed so callers can show results progressively. */
-  onSessionFound?: (session: AiVaultSession) => void
   signal?: AbortSignal
 }
 
@@ -169,8 +167,6 @@ export type ResumableSessionParseState = {
   identity?(): TranscriptSessionIdentity | null
   clone(): ResumableSessionParseState
   touchFile(file: FileWithMtime): void
-  // JSON fold state a restarted scanner can resume from; absent where state is not plain data.
-  snapshot?(): unknown
   finalize(
     platform: NodeJS.Platform,
     options?: ResumableParseFinalizeOptions

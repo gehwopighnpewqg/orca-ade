@@ -2,15 +2,8 @@ import type { MobilePairingConnectionMode } from '../../../../shared/remote-runt
 import { withTestRelayInvite } from './pairing/runtime-relay-test-invite'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
 import { createOwnerPairingAdminContext } from './pairing/pairing-offer-requests'
-import {
-  createDelegatedPhoneServerOffer,
-  createPairedDesktopMobileOffer,
-  listPairedDesktopMobileDevices,
-  revokePairedDesktopMobileDevice
-} from './pairing/delegated-phone-server-offers'
-import { mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
+import { createDelegatedPhoneServerOffer } from './pairing/delegated-phone-server-offers'
 import { mintAutomaticMobilePairingOffer } from './pairing/mobile-pairing-offer-mint'
-import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { PairingAdminRpcContext, RpcContext } from '../core'
@@ -49,30 +42,6 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     return { create: (params) => createDelegatedPhoneServerOffer(this, device, params) }
   }
 
-  protected override pairedDesktopMobileOffers(
-    device: DeviceEntry,
-    authenticatedSocket: AuthenticatedMobileSocket | undefined
-  ): RpcContext['pairedDesktopMobileOffers'] {
-    // Only a top-level runtime-paired desktop (never a phone, browser tab, or relayed child).
-    const transport = authenticatedSocket?.transport
-    const browser = transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
-    if (browser || !mayMintDelegatedDevices(device)) {
-      return undefined
-    }
-    const originClientInstanceId = authenticatedSocket
-      ? this.declaredDesktopClients.instanceOf(authenticatedSocket.connectionId)
-      : undefined
-    return {
-      create: (params) =>
-        createPairedDesktopMobileOffer(this, device, params, undefined, originClientInstanceId),
-      listMobile: () => listPairedDesktopMobileDevices(this.readPairingDevices(), device.deviceId),
-      revokeMobile: (deviceId) =>
-        revokePairedDesktopMobileDevice(this.readPairingDevices(), device.deviceId, deviceId, (d) =>
-          this.revokeDeviceEntry(d)
-        )
-    }
-  }
-
   async createMobilePairingOffer(args: {
     address?: string | null
     connectionMode?: MobilePairingConnectionMode
@@ -84,6 +53,12 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     // 'as-bound': advertise only what the listener answers now and never widen it.
     exposure?: 'widen' | 'as-bound'
   }): Promise<MobilePairingOffer> {
+    if (this.platform === 'win32') {
+      return pairingUnavailable(
+        'network_exposure_failed',
+        'Incoming device pairing is disabled on Orca ADE Windows.'
+      )
+    }
     // Network pairing opts into LAN exposure: widen before advertising QR endpoints; failed widening stays unavailable on loopback (STA-2370).
     try {
       if (args.exposure !== 'as-bound') {

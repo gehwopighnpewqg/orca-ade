@@ -64,11 +64,6 @@ type DaemonClientConnectionOptions = {
 export class DaemonClientConnections {
   private readonly clients = new Map<string, ConnectedDaemonClient>()
   private readonly transportSockets = new Set<Socket>()
-  private launchPaths: { launchSocketPath: string; launchTokenPath: string } | null = null
-
-  setLaunchEndpointPaths(launchSocketPath: string, launchTokenPath: string): void {
-    this.launchPaths ??= { launchSocketPath, launchTokenPath }
-  }
 
   constructor(private readonly options: DaemonClientConnectionOptions) {}
 
@@ -203,8 +198,7 @@ export class DaemonClientConnections {
                 launchNonce: identity.launchNonce,
                 ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
                 ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
-                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {}),
-                ...this.launchPaths
+                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {})
               }
             }
           : {})

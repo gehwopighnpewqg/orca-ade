@@ -2,15 +2,12 @@ import claudeUrl from '../../../../../resources/claude.webp?url'
 import opencodeUrl from '../../../../../resources/opencode.webp?url'
 import gremlinUrl from '../../../../../resources/gremlin.webp?url'
 import { translate } from '@/i18n/i18n'
-import {
-  DEFAULT_PET_ID,
-  GREMLIN_PET_ID,
-  OPENCODE_PET_ID,
-  isBundledPetId,
-  type BundledPetId
-} from './pet-model-ids'
 
-export { DEFAULT_PET_ID, GREMLIN_PET_ID, OPENCODE_PET_ID, isBundledPetId, type BundledPetId }
+export const DEFAULT_PET_ID = 'claude-the-mage'
+export const OPENCODE_PET_ID = 'opencode-the-rogue'
+export const GREMLIN_PET_ID = 'gremlin-the-trickster'
+
+export type BundledPetId = typeof DEFAULT_PET_ID | typeof OPENCODE_PET_ID | typeof GREMLIN_PET_ID
 
 export type BundledPet = {
   id: BundledPetId
@@ -43,6 +40,10 @@ export const BUNDLED_PETS: readonly BundledPet[] = [
 ] as const
 
 export const BUNDLED_PET: BundledPet = BUNDLED_PETS[0]
+
+export function isBundledPetId(id: string | undefined): boolean {
+  return BUNDLED_PETS.some((s) => s.id === id)
+}
 
 export function findBundledPet(id: string | undefined): BundledPet | undefined {
   return BUNDLED_PETS.find((s) => s.id === id)

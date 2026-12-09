@@ -45,6 +45,14 @@ export function getTerminalQuickCommandScope(
   return normalizeTerminalQuickCommandScope(command.scope)
 }
 
+export function terminalQuickCommandMatchesRepo(
+  command: TerminalQuickCommand,
+  repoId: string | null
+): boolean {
+  const scope = getTerminalQuickCommandScope(command)
+  return scope.type === 'global' || (repoId !== null && scope.repoId === repoId)
+}
+
 export function getTerminalQuickCommandAction(
   command: TerminalQuickCommand
 ): TerminalQuickCommandAction {

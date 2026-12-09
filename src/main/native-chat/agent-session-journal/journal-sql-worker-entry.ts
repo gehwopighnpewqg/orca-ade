@@ -66,8 +66,7 @@ async function open(): Promise<void> {
     const opened = await openJournalSqlWorkerDatabase(
       workerData.filename,
       stateDirectory,
-      workerData.measureWriteVolume,
-      workerData.initialized === true
+      workerData.measureWriteVolume
     )
     db = opened.db
     destinationMain = opened.destinationMain

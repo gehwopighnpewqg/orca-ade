@@ -42,11 +42,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     paneKey: string | null,
     cause: TerminalExitCause,
     lastOutput?: string,
-    options: {
-      paneRespawning?: boolean
-      replacedWithResume?: boolean
-      processDeathCertified?: boolean
-    } = {}
+    options: { paneRespawning?: boolean; replacedWithResume?: boolean } = {}
   ): void {
     const db = this._orchestrationDb
     if (!db) {
@@ -54,15 +50,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     }
     const processIncarnation = this.getTerminalProcessIncarnation(handle)
     const fail = (): void =>
-      this.observeWorkerTerminalExit(
-        db,
-        handle,
-        paneKey,
-        processIncarnation,
-        cause,
-        lastOutput,
-        options.processDeathCertified === true
-      )
+      this.observeWorkerTerminalExit(db, handle, paneKey, processIncarnation, cause, lastOutput)
     // Its pane is starting again in place (daemon loss or restart-with-resume): the Dispatch waits for it.
     const respawning = (options.paneRespawning || options.replacedWithResume) && paneKey
     const dispatch = respawning ? db.getActiveDispatchForTerminal(handle, paneKey) : undefined
@@ -143,8 +131,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     paneKey: string | null,
     processIncarnation: string | null,
     cause: TerminalExitCause,
-    lastOutput: string | undefined,
-    processDeathCertified: boolean
+    lastOutput: string | undefined
   ): void {
     const errorContext = describeTerminalExitCause(cause)
     // A person closing the pane leaves the task unowned; any other end is the agent's exit.
@@ -161,7 +148,6 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
         error: errorContext,
         options: { workerProcessExited: true, terminationReason: cause.kind },
         processExited: true,
-        processDeathCertified,
         gone
       },
       this.workerTurnStopReportDeps

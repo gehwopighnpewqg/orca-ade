@@ -7,11 +7,10 @@ import {
   prepareStagedInputUploads,
   runStagedUploadsForOwner,
   setNativeChatStagedUploadRetryHandler,
-  setNativeChatStagedUploadState,
-  type StagedUploadPrepareControls
+  setNativeChatStagedUploadState
 } from './native-chat-staged-uploads'
 import {
-  abortStagedUploadRequests,
+  abortQueuedStagedUpload,
   adjustTrackedPath,
   hasTrackedStagedPath,
   resolveRestoredRemoteClientFiles,
@@ -200,15 +199,27 @@ function releaseFiles(files: StagedFiles, paths: string[]): void {
     return
   }
   releaseBrowserAttachmentFiles(paths)
-  abortStagedUploadRequests(files.activeRequests, paths)
+  const abortIds: string[] = []
   for (const path of paths) {
     adjustTrackedPath(files.paths, path, false)
     files.draftPaths.delete(path)
     files.textReferences.delete(path)
     files.uploads.forEach((uploads) => uploads.delete(path))
+    files.activeRequests.get(path)?.forEach((id) => {
+      if (!abortQueuedStagedUpload(id)) {
+        abortIds.push(id)
+      }
+    })
+    files.activeRequests.delete(path)
     if (!hasTrackedStagedPath(path) && getNativeChatStagedUploadState(path)) {
       setNativeChatStagedUploadState(path, undefined)
     }
+  }
+  if (abortIds.length) {
+    void import('../attachments/uploads/native-chat-session-attachment-upload').then(
+      ({ abortNativeChatSessionAttachmentUpload }) =>
+        abortIds.forEach((id) => abortNativeChatSessionAttachmentUpload(id))
+    )
   }
   if (!files.paths.size) {
     staged.forEach((held, key) => {
@@ -267,8 +278,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
     },
     prepare: async <T extends NativeChatStagedInput>(
       input: T,
-      session: { sessionId: string; runtimeEnvironmentId: string | null; worktreeId?: string },
-      controls?: StagedUploadPrepareControls
+      session: { sessionId: string; runtimeEnvironmentId: string | null; worktreeId?: string }
     ): Promise<T> => {
       if (!session.runtimeEnvironmentId) {
         return input
@@ -280,7 +290,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
         combined,
         session.worktreeId
       )
-      if (released || controls?.signal?.aborted) {
+      if (released) {
         throw new Error('Upload cancelled.')
       }
       if (existing.length) {
@@ -297,21 +307,10 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
         return input
       }
       const captured = files
-      const canAbortPath = (path: string): boolean => {
-        const owner = currentFiles(captured)
-        return (
-          !owner.draftPaths.has(path) &&
-          ![...owner.heldInputs, ...owner.leases].some((set) => set !== lease && set.has(path))
-        )
-      }
-      return prepareStagedInputUploads(
-        () => currentFiles(captured),
-        input,
-        [...combined],
-        { sessionId: session.sessionId, runtimeEnvironmentId: session.runtimeEnvironmentId },
-        controls,
-        canAbortPath
-      )
+      return prepareStagedInputUploads(() => currentFiles(captured), input, [...combined], {
+        sessionId: session.sessionId,
+        runtimeEnvironmentId: session.runtimeEnvironmentId
+      })
     }
   }
 }

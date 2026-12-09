@@ -10,7 +10,6 @@ import {
   type BotItemCommentSkill,
   type BotItemEvent
 } from './bot-items'
-import type { BotChatPerson } from './bot-chat-tree'
 import type { BotItemQuestionShape } from './bot-item-ask'
 
 export type BotItemPendingComment = {
@@ -139,8 +138,6 @@ export type BotItemPendingCommentDelivery = {
   skills?: boolean
   /** The host takes an answer's skipped lines. */
   skipped?: boolean
-  /** The teammate sending this comment on a shared agent, so the optimistic card names them. */
-  person?: BotChatPerson
   /** The comment is, or may be, on the host: it took it, or one that may have arrived was discarded. */
   delivered?: (entry: BotItemPendingComment) => void
 }
@@ -300,7 +297,7 @@ export function createBotItemPendingCommentsHook({
           event: {
             id: nextPendingId(),
             kind: 'commented',
-            actor: { kind: 'owner', ...(delivery.person ? { person: delivery.person } : {}) },
+            actor: { kind: 'owner' },
             data: {
               text,
               images: paths.map((path) => ({

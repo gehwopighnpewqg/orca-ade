@@ -90,8 +90,7 @@ export function structuredQueueSendGate(
 /** Waiting and returned rows only. `paused` is a per-card hold (a failed conversion); a person's
  *  Stop pauses the queue, published once beside it. */
 function computePublishedQueuedMessages(
-  rows: readonly QueuedMessageRow[],
-  publishTargetAgent: boolean
+  rows: readonly QueuedMessageRow[]
 ): AgentSessionQueuedMessage[] {
   const published: AgentSessionQueuedMessage[] = []
   for (const row of rows) {
@@ -125,10 +124,7 @@ function computePublishedQueuedMessages(
       ...(row.state === 'returned' && row.returnedRejection
         ? { returnedRejection: row.returnedRejection }
         : {}),
-      ...(steers ? { steers: true as const } : {}),
-      ...(publishTargetAgent && row.targetSelection
-        ? { targetAgent: row.targetSelection.agent }
-        : {})
+      ...(steers ? { steers: true as const } : {})
     })
   }
   return published
@@ -216,8 +212,7 @@ function publishBatchBlock(
 }
 
 async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMemo> {
-  const picksApply = isAgentSessionProviderSwitchReleased()
-  const key = `${journal.queuedMessages.revision()}:${Number(picksApply)}`
+  const key = journal.queuedMessages.revision()
   const floor = JSON.stringify(journal.reopenFloor())
   const memo = listMemos.get(journal)
   if (memo && memo.key === key && memo.floor === floor) {
@@ -225,7 +220,7 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   }
   const rows = await journal.queuedMessages.list()
   const pauses = await structuredQueuePauses(journal)
-  const list = computePublishedQueuedMessages(rows, picksApply)
+  const list = computePublishedQueuedMessages(rows)
   if (list.length >= 2) {
     list[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, rows, pauses)
   }

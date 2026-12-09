@@ -2,7 +2,8 @@ import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
-  readAutomaticAccountSwitchHandledCuts
+  readAutomaticAccountSwitchHandledCuts,
+  restoreAutomaticAccountSwitchProviderMap
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
@@ -44,9 +45,6 @@ import {
   type AccountSwitchSettings,
   type AccountSwitchStatePatch
 } from './automatic-account-switch'
-import { restoreAutomaticSwitchStatePatch } from './automatic-switch-reason'
-import { automaticSwitchOutMarker } from './automatic-switch-onward'
-import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
 import type {
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip,
@@ -80,31 +78,30 @@ export async function switchAntigravityAfterLimit(
   }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
   const eligibleCuts = input.cuts.flatMap((trigger) => {
-    const parsed = trigger.record
-      ? parseEligibleAgySwitchCut({ ...trigger, record: trigger.record }, after, now, handled, {
-          cutId: automaticSwitchCutIdentity(trigger.id, trigger.cut),
-          isCurrent: input.isCurrent,
-          source:
-            trigger.onward?.accountId ??
-            usageLimitCutLaunch(trigger.record.launchedAccount, trigger.cut.fence).accountId,
-          sameHome: sameAccountHome(trigger.home, trigger.record.accountHome)
-        })
-      : null
+    const parsed = parseEligibleAgySwitchCut(trigger, after, now, handled, {
+      cutId: automaticSwitchCutIdentity(trigger.id, trigger.cut),
+      isCurrent: input.isCurrent,
+      source: usageLimitCutLaunch(trigger.record.launchedAccount, trigger.cut.fence).accountId,
+      sameHome: sameAccountHome(trigger.home, trigger.record.accountHome)
+    })
     return parsed ? [parsed] : []
   })
-  const service = eligibleCuts.length
-    ? (deps.service ?? (await getAntigravityAccountService({ runtime: 'host' })))
-    : undefined
+  if (!eligibleCuts.length) {
+    return undefined
+  }
+  const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
   const sameSettings = (latest = deps.settings()) =>
     sameAutomaticSwitchSettings('antigravity', settings, latest) &&
     latest.antigravityChatAuth === settings.antigravityChatAuth &&
     latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
     latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
-  if (!service || !(await service.automaticSelectionReady()) || !sameSettings()) {
+  if (!(await service.automaticSelectionReady()) || !sameSettings()) {
     return undefined
   }
   const signIn = antigravityChatSignIn.get().revision
   const environmentRevision = hostShellEnvironmentRevision()
+  const cooldowns = settings.accountCooldowns?.antigravity
+  const paused = readPausedAccountIds(settings, 'antigravity')
   const hostTarget = { runtime: 'host' as const, wslDistro: null }
 
   const stillValid = () =>
@@ -114,60 +111,51 @@ export async function switchAntigravityAfterLimit(
     hostShellEnvironmentRevision() === environmentRevision
 
   const snapshot = await service.runPromptFreeUsageOp(async (readDeps) =>
-    readAgySwitchBackups(
-      await readDeps.store.read(),
-      readDeps.parseCredential,
-      readPausedAccountIds(settings, 'antigravity'),
-      now
-    )
+    readAgySwitchBackups(await readDeps.store.read(), readDeps.parseCredential, paused, now)
   )
-  const env = snapshot && stillValid() ? await deps.launchEnvironment(settings) : undefined
-  if (!snapshot || !env || !stillValid()) {
+  if (!snapshot || !stillValid()) {
+    return undefined
+  }
+  const env = await deps.launchEnvironment(settings)
+  if (!stillValid()) {
     return undefined
   }
   const homePath = resolveAntigravityHostHome(env, process.platform)
+  const expectedHome = antigravityHostAccountHome(homePath)
   const candidateByGroup = new Map<AgyQuotaGroup, { accountId: string; label: string } | null>()
   const pickCandidate = (group: AgyQuotaGroup) => {
-    if (!candidateByGroup.has(group)) {
-      candidateByGroup.set(
-        group,
-        pickAgySwitchCandidate(
-          snapshot.backups,
-          settings.accountCooldowns?.antigravity,
-          group,
-          hostTarget,
-          now,
-          STALE_THRESHOLD_MS
-        ) ?? null
-      )
+    if (candidateByGroup.has(group)) {
+      return candidateByGroup.get(group) ?? undefined
     }
-    return candidateByGroup.get(group) ?? undefined
+    const found = pickAgySwitchCandidate(
+      snapshot.backups,
+      cooldowns,
+      group,
+      hostTarget,
+      now,
+      STALE_THRESHOLD_MS
+    )
+    candidateByGroup.set(group, found ?? null)
+    return found
   }
 
   const reasons: AutomaticAccountSwitchSkip[] = []
   for (const { trigger, cutId, source, handle, group } of eligibleCuts) {
-    const { cut, home, onward } = trigger
+    const { cut, home } = trigger
     if (
       source !== snapshot.selectedAccountId ||
-      !sameAccountHome(home, antigravityHostAccountHome(homePath)) ||
+      !sameAccountHome(home, expectedHome) ||
       !input.isCurrent(trigger)
     ) {
       continue
     }
-    const onwardState = await prepareAgyOnwardCut(
-      { trigger, cutId, source, handled, snapshot, service, stillValid },
-      deps,
-      () => (settings = deps.settings()),
-      reasons
-    )
-    if (onwardState.skip) {
+    if (!snapshot.backups.length) {
+      reasons.push({ cut: trigger, reason: snapshot.noBackupReason })
       continue
     }
-    const candidate = snapshot.backups.length ? pickCandidate(group) : undefined
+    const candidate = pickCandidate(group)
     if (!candidate) {
-      await onwardState.pushReason(
-        snapshot.backups.length ? 'all-cooling-down' : snapshot.noBackupReason
-      )
+      reasons.push({ cut: trigger, reason: 'all-cooling-down' })
       continue
     }
     const current = () => stillValid() && input.isCurrent(trigger)
@@ -180,65 +168,59 @@ export async function switchAntigravityAfterLimit(
     if (!stillValid()) {
       return undefined
     }
-    if (
-      !input.isCurrent(trigger) ||
-      (!transcript && (await onwardState.pushReason('history-cannot-move'), true))
-    ) {
+    if (!input.isCurrent(trigger)) {
       continue
     }
-    const { resetAt, handledIds, groupResets } = onward
-      ? {
-          resetAt: 0,
-          handledIds: [automaticSwitchOutMarker(cutId, source)],
-          groupResets: undefined
-        }
-      : collectAgyGroupResets(
-          eligibleCuts.map((entry) => entry.trigger),
-          source,
-          group,
-          cutId,
-          cutCooldownResetAt(cut, now),
-          now,
-          {
-            isCurrent: input.isCurrent,
-            launchAccountId: (other) =>
-              usageLimitCutLaunch(other.record.launchedAccount, other.cut.fence).accountId,
-            cutIdentity: (other) => automaticSwitchCutIdentity(other.id, other.cut)
-          }
-        )
+    if (!transcript) {
+      reasons.push({ cut: trigger, reason: 'history-cannot-move' })
+      continue
+    }
+    const { resetAt, handledIds, groupResets } = collectAgyGroupResets(
+      eligibleCuts.map((entry) => entry.trigger),
+      source,
+      group,
+      cutId,
+      cutCooldownResetAt(cut, now),
+      now,
+      {
+        isCurrent: input.isCurrent,
+        launchAccountId: (other) =>
+          usageLimitCutLaunch(other.record.launchedAccount, other.cut.fence).accountId,
+        cutIdentity: (other) => automaticSwitchCutIdentity(other.id, other.cut)
+      }
+    )
     return input.commitAtCut(trigger, async () => {
-      if (!current() || (!onward && resetAt <= deps.now())) {
+      if (!current() || resetAt <= deps.now()) {
         return undefined
       }
       let recorded: AccountSwitchStatePatch | undefined
       let beforeState: AccountSwitchSettings | undefined
       let releaseWrite: (() => void) | undefined
-      let [committed, definiteUnpublished] = [false, false]
+      let committed = false
+      let definiteUnpublished = false
       try {
         const selected = await applyAntigravityAccountSelection(
           deps.runtime,
           service,
-          { target: hostTarget, accountId: candidate.accountId, movesRunningSessions: true },
+          { target: hostTarget, accountId: candidate.accountId },
           {
             source,
             prepare: async () => {
+              const nowAtCommit = deps.now()
               const chosen = snapshot.backups.find((b) => b.account.id === candidate.accountId)
               const stillEligible = (at: number) =>
-                current() &&
-                (onward || resetAt > at) &&
-                chosen &&
-                isAgyCredentialSignedIn(chosen.parsed, at)
-              if (!stillEligible(deps.now())) {
+                current() && resetAt > at && chosen && isAgyCredentialSignedIn(chosen.parsed, at)
+              if (!stillEligible(nowAtCommit)) {
                 return undefined
               }
               beforeState = deps.settings()
               recorded = nextAutomaticAccountSwitchState(
                 beforeState,
                 'antigravity',
-                onward ? undefined : agyCooldownKey(source, group),
+                agyCooldownKey(source, group),
                 resetAt,
                 handledIds,
-                deps.now(),
+                nowAtCommit,
                 groupResets
               )
               deps.saveState(recorded)
@@ -246,11 +228,11 @@ export async function switchAntigravityAfterLimit(
               await deps.flushState()
               const personal = await agySignsInWithPersonalGoogle(homePath)
               return () => {
-                if (
-                  !personal ||
-                  !stillEligible(deps.now()) ||
-                  !(releaseWrite = reserveAntigravityAutomaticLoginWrite())
-                ) {
+                if (!personal || !stillEligible(deps.now())) {
+                  throw new AntigravitySelectionSuperseded()
+                }
+                releaseWrite = reserveAntigravityAutomaticLoginWrite()
+                if (!releaseWrite) {
                   throw new AntigravitySelectionSuperseded()
                 }
               }
@@ -262,18 +244,16 @@ export async function switchAntigravityAfterLimit(
           return undefined
         }
         const handledSet = new Set(handledIds)
+        const handled = eligibleCuts
+          .map((entry) => entry.trigger)
+          .filter((entry) => handledSet.has(automaticSwitchCutIdentity(entry.id, entry.cut)))
         const skippedReasons = reasons.filter(
           (entry) => !handledSet.has(automaticSwitchCutIdentity(entry.cut.id, entry.cut.cut))
         )
         return {
           ...trigger,
-          ...(onward ? { movedFrom: onwardState.label, hop: onwardState.hop } : {}),
           movedTo: candidate.label,
-          handled: onward
-            ? [trigger]
-            : eligibleCuts
-                .map((entry) => entry.trigger)
-                .filter((entry) => handledSet.has(automaticSwitchCutIdentity(entry.id, entry.cut))),
+          handled,
           ...(skippedReasons.length ? { skippedReasons } : {})
         }
       } catch (error) {
@@ -285,18 +265,23 @@ export async function switchAntigravityAfterLimit(
       } finally {
         const acquiredWrite = Boolean(releaseWrite)
         releaseWrite?.()
-        const patch =
-          !committed && (!acquiredWrite || definiteUnpublished) && recorded && beforeState
-            ? restoreAutomaticSwitchStatePatch(
-                deps.settings(),
-                beforeState,
-                recorded,
-                'antigravity'
+        if (!committed && (!acquiredWrite || definiteUnpublished) && recorded && beforeState) {
+          const latest = deps.settings()
+          if (latest.accountCooldowns?.antigravity === recorded.accountCooldowns?.antigravity) {
+            deps.saveState({
+              accountCooldowns: restoreAutomaticAccountSwitchProviderMap(
+                latest.accountCooldowns,
+                'antigravity',
+                beforeState.accountCooldowns?.antigravity
+              ),
+              automaticAccountSwitchHandledCuts: restoreAutomaticAccountSwitchProviderMap(
+                latest.automaticAccountSwitchHandledCuts,
+                'antigravity',
+                beforeState.automaticAccountSwitchHandledCuts?.antigravity
               )
-            : null
-        if (patch) {
-          deps.saveState(patch)
-          await deps.flushState()
+            })
+            await deps.flushState()
+          }
         }
       }
     })

@@ -9,6 +9,13 @@ import {
 } from './codex-auth-identity'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/host-codex-managed-home-ownership'
 
+const PROVIDERS_WITHOUT_OPENAI_AUTH = new Set([
+  'amazon-bedrock',
+  'amazon-bedrock-runtime',
+  'gcp',
+  'ollama',
+  'lmstudio'
+])
 const API_KEY_AUTH_MODES = new Set(['apikey', 'bedrockApiKey', 'bedrockAccessKeys'])
 
 function resolveStoredAuthMode(parsed: unknown): string | null {
@@ -106,7 +113,8 @@ export class CodexAccountIdentity {
   }
 
   // Resolve the system default live from ~/.codex rather than stored managed-account identity.
-  resolveSystemDefault(usesProviderAuth: boolean): CodexSystemDefaultIdentity {
+  resolveSystemDefault(provider: string | null): CodexSystemDefaultIdentity {
+    const usesProviderAuth = provider !== null && PROVIDERS_WITHOUT_OPENAI_AUTH.has(provider)
     let contents: string
     try {
       contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')

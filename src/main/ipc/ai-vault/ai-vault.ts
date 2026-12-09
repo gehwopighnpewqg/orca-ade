@@ -3,12 +3,8 @@ import {
   captureRuntimeAiVaultProjectionDependency,
   type AiVaultProjectionDependency
 } from './ai-vault-projection-dependency'
+import { app, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type {
-  AiVaultScanPartialSessionsUpdate,
-  AiVaultScanProgressUpdate
-} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
-import type { AiVaultSessionPathRemover } from '../../ai-vault/deletion/session-delete'
 import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import { resetAiVaultSessionListCacheForTests } from '../../ai-vault/listing/cached-session-list'
 import type { AiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
@@ -72,9 +68,6 @@ import { registerAiVaultScanProgressBroadcast } from './ai-vault-scan-progress-b
 type AiVaultHandlerOptions = AiVaultSessionSources &
   AiVaultResumeHandlerOptions & {
     getUserDataPath?: () => string
-    removePath?: AiVaultSessionPathRemover
-    broadcastScanProgress?: (update: AiVaultScanProgressUpdate) => void
-    broadcastScanPartialSessions?: (update: AiVaultScanPartialSessionsUpdate) => void
     getActiveRuntimeAiVaultHostInfos?: () =>
       | readonly RuntimeAiVaultHostInfo[]
       | Promise<readonly RuntimeAiVaultHostInfo[]>
@@ -237,8 +230,9 @@ export async function getActiveRuntimeAiVaultHostInfosResult(): Promise<
 }
 
 export function registerAiVaultHandlers(
-  options: AiVaultHandlerOptions,
-  ipc: IpcHandleRegistrar
+  options: AiVaultHandlerOptions = {},
+  ipc: IpcHandleRegistrar = ipcMain,
+  registrationOptions?: { skipWindowFocusListener?: boolean }
 ): void {
   handlerOptions = options
   // Configure the same source/cache instance used by runtime RPC and headless serve.
@@ -285,12 +279,16 @@ export function registerAiVaultHandlers(
   ipc.handle('aiVault:getFirstUserPrompt', (_event, args?: AiVaultFirstUserPromptArgs) =>
     handleAiVaultGetFirstUserPrompt(args)
   )
-  registerAiVaultDeleteHandler({ ...aiVaultDeleteDeps, removePath: options.removePath }, ipc)
-  registerAiVaultScanProgressBroadcast(
-    ipc,
-    options.broadcastScanProgress ?? (() => {}),
-    options.broadcastScanPartialSessions
-  )
+  registerAiVaultDeleteHandler(aiVaultDeleteDeps, ipc)
+  registerAiVaultScanProgressBroadcast()
+  if (!registrationOptions?.skipWindowFocusListener) {
+    // macOS app activation skips DOM focus events, so emit the refresh signal here.
+    app.on('browser-window-focus', (_event, window) => {
+      if (!window.isDestroyed()) {
+        window.webContents.send('aiVault:windowFocused')
+      }
+    })
+  }
 }
 
 function resetAiVaultCacheForTests(): void {

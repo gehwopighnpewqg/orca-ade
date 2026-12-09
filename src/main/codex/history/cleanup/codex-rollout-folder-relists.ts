@@ -187,10 +187,8 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal) {
       ) {
         return false
       }
-      const unsettledFor = () =>
-        Math.max(...folders.map(({ entry }) => stamps.unsettledFor(entry.mtimeMs)))
-      // Timers truncate fractional ms and can fire early against Date.now(): re-check until settled.
-      for (let wait = unsettledFor(); wait > 0; wait = unsettledFor()) {
+      const wait = Math.max(...folders.map(({ entry }) => stamps.unsettledFor(entry.mtimeMs)))
+      if (wait > 0) {
         await delay(wait, undefined, { signal })
       }
       for (const { path, archive } of folders) {

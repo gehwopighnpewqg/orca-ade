@@ -24,7 +24,6 @@ it('builds deferred indexes incrementally after startup, when the writer is idle
     expect(hasIndex(db, 'journal_items_producer_ordinal')).toBe(false)
     expect(hasIndex(db, 'journal_submission_queued_card_settled')).toBe(false)
     expect(hasIndex(db, 'journal_queue_consumed_as')).toBe(false)
-    expect(hasIndex(db, 'journal_submission_accepted_fence')).toBe(false)
 
     let afterBuilds = 0
     const stop = startJournalDeferredIndexes(
@@ -48,8 +47,7 @@ it('builds deferred indexes incrementally after startup, when the writer is idle
     expect(hasIndex(db, 'journal_items_producer_ordinal')).toBe(true)
     expect(hasIndex(db, 'journal_submission_queued_card_settled')).toBe(true)
     expect(hasIndex(db, 'journal_queue_consumed_as')).toBe(true)
-    expect(hasIndex(db, 'journal_submission_accepted_fence')).toBe(true)
-    expect(afterBuilds).toBe(5)
+    expect(afterBuilds).toBe(4)
     stop()
   } finally {
     db.close()

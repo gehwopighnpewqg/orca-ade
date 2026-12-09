@@ -29,7 +29,6 @@ import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forw
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { listenWslOrcadStdioBridge } from './wsl-orcad-stdio-bridge'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type WslOrcadIncumbent = {
   census: OrcadTerminalCensus
@@ -196,7 +195,7 @@ const LAUNCH_FAILURE_SUMMARY_MAX_CHARS = 240
 export function launchFailureSummary(error: unknown): string {
   const first = errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
   return first.length > LAUNCH_FAILURE_SUMMARY_MAX_CHARS
-    ? `${sliceAtCodeUnitLimit(first, LAUNCH_FAILURE_SUMMARY_MAX_CHARS - 1)}…`
+    ? `${first.slice(0, LAUNCH_FAILURE_SUMMARY_MAX_CHARS - 1)}…`
     : first
 }
 

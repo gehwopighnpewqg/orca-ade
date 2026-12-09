@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   detectConflictOperation,
-  pathExists,
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
@@ -11,10 +10,7 @@ import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../../shared/git/commands/git-commit-action'
-import {
-  readGitCommandFailureStderr,
-  readGitCommandFailureText
-} from '../../../../shared/git/commands/git-command-failure-text'
+import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
 import {
   gitOptionsForWorktree,
@@ -59,26 +55,13 @@ async function commitActionDiffRefs(
   return [operationHead]
 }
 
-// git commit's status trailer for an empty commit; Orca pins Git output to English.
-const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
-
 async function finishEmptyCommitAction(
   operation: GitCommitAction,
   execution: ReturnType<typeof gitOptionsForWorktree>,
-  action: 'apply' | 'continue',
-  failure?: unknown
+  action: 'apply' | 'continue'
 ): Promise<GitCommitActionResult | undefined> {
-  let emptyWithoutOperationState = false
   try {
-    const inProgress = await readOperationInProgress(execution.cwd, execution)
-    // git revert writes REVERT_HEAD only on conflict, so an empty single revert fails in `git commit`
-    // with no state to skip. A sequencer directory means a paused multi-commit run, which stays refused.
-    emptyWithoutOperationState =
-      inProgress === null &&
-      failure !== undefined &&
-      NOTHING_TO_COMMIT.test(readGitCommandFailureText(failure)) &&
-      !(await pathExists(join(await resolveGitDir(execution.cwd, execution), 'sequencer')))
-    if (inProgress !== operation && !emptyWithoutOperationState) {
+    if ((await detectConflictOperation(execution.cwd, execution)) !== operation) {
       return undefined
     }
     const { stdout: unmerged } = await gitExecFileAsync(['ls-files', '-u'], execution)
@@ -123,14 +106,12 @@ async function finishEmptyCommitAction(
   } catch {
     return undefined
   }
-  if (!emptyWithoutOperationState) {
-    await runWithGitReadCacheInvalidation(() =>
-      gitExecFileAsync([operation, '--skip'], {
-        ...execution,
-        env: { ...process.env, GIT_EDITOR: 'true' }
-      })
-    )
-  }
+  await runWithGitReadCacheInvalidation(() =>
+    gitExecFileAsync([operation, '--skip'], {
+      ...execution,
+      env: { ...process.env, GIT_EDITOR: 'true' }
+    })
+  )
   return {
     outcome: 'empty',
     message:
@@ -196,9 +177,7 @@ export async function applyCommit(
     }
     const stderr = readGitCommandFailureStderr(failure) ?? ''
     const empty = failure
-      ? await finishEmptyCommitAction(operation, execution, 'apply', failure).catch(
-          throwSequencerFailure
-        )
+      ? await finishEmptyCommitAction(operation, execution, 'apply').catch(throwSequencerFailure)
       : undefined
     if (empty) {
       return empty

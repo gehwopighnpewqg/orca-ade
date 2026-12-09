@@ -1,3 +1,4 @@
+import { EXTERNAL_BROWSER_IMPORT_DISABLED, externalBrowserImportAllowed } from '../import/ade-browser-import-policy'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { DetectedBrowser } from './sources/browser-cookie-source-profiles'
 import type { CookieImportOptions } from './imports/cookie-import-contracts'
@@ -10,6 +11,9 @@ export async function importCookiesFromBrowser(
   targetPartition: string,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
+  if (!externalBrowserImportAllowed()) {
+    return { ok: false, reason: EXTERNAL_BROWSER_IMPORT_DISABLED }
+  }
   if (options.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
   }

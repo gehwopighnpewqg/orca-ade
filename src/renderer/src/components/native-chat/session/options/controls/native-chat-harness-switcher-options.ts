@@ -5,8 +5,6 @@ import type {
   AgentPickerDraft,
   AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import { usesModelSpecificAcpEfforts } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
@@ -101,83 +99,11 @@ export function liveHarnessPick(
     })
 }
 
-function mergeLiveActiveCatalog(
-  entry: AgentPickerEntry,
-  liveModel?: SessionOptionDescriptor,
-  liveOptions?: readonly SessionOptionDescriptor[]
-): AgentPickerEntry {
-  if (
-    entry.catalog.origin !== 'unknown' ||
-    liveModel?.kind.type !== 'select' ||
-    liveModel.kind.choices.length === 0
-  ) {
-    return entry
-  }
-  const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
-  const liveFastOption = liveOptions?.find((row) => row.id === 'fastMode')
-  const liveServiceTierOption = liveOptions?.find((row) => row.id === 'serviceTier')
-  const liveEfforts =
-    liveEffortOption?.kind.type === 'select'
-      ? liveEffortOption.kind.choices.map((choice) => ({
-          value: choice.value,
-          label: choice.label,
-          ...(choice.description ? { description: choice.description } : {})
-        }))
-      : []
-  const defaultEffort =
-    liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
-      ? liveEffortOption.kind.currentValue
-      : undefined
-  const supportsFastMode = liveFastOption?.kind.type === 'boolean' ? true : undefined
-  const defaultFastMode =
-    liveFastOption?.kind.type === 'boolean' && liveFastOption.valueSource !== 'unknown'
-      ? liveFastOption.kind.currentValue
-      : undefined
-  const serviceTiers =
-    liveServiceTierOption?.kind.type === 'select'
-      ? liveServiceTierOption.kind.choices
-          .filter((choice) => choice.value !== 'default')
-          .map((choice) => ({
-            value: choice.value,
-            label: choice.label,
-            ...(choice.description ? { description: choice.description } : {})
-          }))
-      : []
-  const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
-  return {
-    ...entry,
-    catalog: {
-      origin: 'live-session',
-      fetchedAt: 0,
-      models: liveModel.kind.choices.map((choice): AgentSessionModelOption => {
-        const isCurrent = choice.value === currentValue
-        return {
-          id: choice.value,
-          label: choice.label,
-          ...(choice.description ? { description: choice.description } : {}),
-          isDefault: isCurrent,
-          ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
-          efforts: isCurrent ? liveEfforts : [],
-          ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
-            ? { effortsKnown: false as const }
-            : {}),
-          ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
-          ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
-          ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
-        }
-      })
-    },
-    catalogRead: 'settled'
-  }
-}
-
 export function buildHarnessSwitcherChatEntries(
   entries: AgentPickerEntry[],
   activeAgent: string,
   selectedAgent: string,
-  liveEffort?: string,
-  liveModel?: SessionOptionDescriptor,
-  liveOptions?: readonly SessionOptionDescriptor[]
+  liveEffort?: string
 ): AgentPickerEntry[] {
   const filtered = entries.filter(
     (entry) =>
@@ -203,21 +129,17 @@ export function buildHarnessSwitcherChatEntries(
         ]
       : filtered
   // A Default level can't be set on a running session, so its level stands in as the default.
-  return listed.map((entry) => {
-    if (entry.agent !== activeAgent) {
-      return entry
-    }
-    const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
-    return liveEffort
+  return listed.map((entry) =>
+    entry.agent === activeAgent && liveEffort
       ? {
-          ...merged,
+          ...entry,
           structured: {
-            ...merged.structured,
-            options: { ...merged.structured.options, effort: liveEffort }
+            ...entry.structured,
+            options: { ...entry.structured.options, effort: liveEffort }
           }
         }
-      : merged
-  })
+      : entry
+  )
 }
 
 /** The pill's options label; space-joined without dots, skipping a CLI-default pending effort. */

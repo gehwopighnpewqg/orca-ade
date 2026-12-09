@@ -21,7 +21,7 @@ export const BOT_ITEMS_OPS = [
   'linkedDispatchRefs',
   'workingDispatchItemUids',
   'list',
-  'chatsHoldingItems',
+  'hasItemsInChats',
   'openInChats',
   'needsYou',
   'markFacts',
@@ -54,8 +54,7 @@ export const BOT_ITEMS_OPS = [
   'prWatchUpdate',
   'prWatchMarkTerminal',
   'prWatchSync',
-  'prWatchForgetBot',
-  'forgetBot'
+  'prWatchForgetBot'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]

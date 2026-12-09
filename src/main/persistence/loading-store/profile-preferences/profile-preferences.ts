@@ -41,6 +41,7 @@ type ProfilePreferencesRuntime = Pick<
   | 'githubCachePersistenceDisabled'
   | 'githubCachePersistTimer'
   | 'githubCacheRetryDelayMs'
+  | 'githubCacheRows'
   | 'githubCacheWriteListeners'
   | 'profileMaintenancePending'
   | 'quitFlushStarted'
@@ -224,7 +225,7 @@ export class ProfilePreferences {
     // Cache polls write a sidecar at flush; scheduling a full profile save here amplifies every poll.
     this[profilePreferencesContext].runtime.state.githubCache = cache
     this[profilePreferencesContext].runtime.githubCacheDirty = true
-    persistGithubCache(this[profilePreferencesContext].runtime)
+    persistGithubCache(this[profilePreferencesContext].runtime, 'routine')
     for (const listener of this[profilePreferencesContext].runtime.githubCacheWriteListeners) {
       listener()
     }

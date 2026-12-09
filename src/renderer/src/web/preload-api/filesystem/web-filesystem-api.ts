@@ -29,11 +29,7 @@ import {
   resolveRuntimeFilePath
 } from '../workspaces/web-runtime-worktree-catalog'
 import { noopUnsubscribe } from '../web-storage'
-import {
-  abortWebAgentSessionAttachmentUpload,
-  onWebAgentSessionAttachmentUploadProgress,
-  uploadBrowserFilesToWebAgentSessionAttachments
-} from '../agents/web-agent-session-attachment-upload'
+import { uploadBrowserFilesToWebAgentSessionAttachments } from '../agents/web-agent-session-attachment-upload'
 
 export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
   const searches = new Map<string, AbortController>()
@@ -193,8 +189,8 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     },
     resolveDroppedPathsForAgent: async () => ({ resolvedPaths: [], skipped: [], failed: [] }),
     uploadPathsToAgentSessionAttachments: uploadBrowserFilesToWebAgentSessionAttachments,
-    abortAgentSessionAttachmentUpload: abortWebAgentSessionAttachmentUpload,
-    onAgentSessionAttachmentUploadProgress: onWebAgentSessionAttachmentUploadProgress,
+    abortAgentSessionAttachmentUpload: async () => {},
+    onAgentSessionAttachmentUploadProgress: () => noopUnsubscribe,
     // Why: the paired web client watches nothing, so there is no symlinked folder to add a watch for.
     findSymlinkBelowRoot: () => Promise.resolve(null),
     watchWorktree: () => Promise.resolve(undefined),

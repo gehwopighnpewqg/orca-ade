@@ -132,7 +132,7 @@ export function nativeChatReaderScrollInputHandlers({
         report({ kind: 'key', key: event.key, shift: event.shiftKey }, event)
       }
     },
-    // The scrollbar and gutters belong to the scroller itself; a press alone moves nothing.
+    // The scrollbar belongs to the scroller itself; a press on its content does not scroll.
     onPointerDown: (event) => {
       if (event.target === event.currentTarget) {
         report({ kind: 'scrollbar-press' }, event)

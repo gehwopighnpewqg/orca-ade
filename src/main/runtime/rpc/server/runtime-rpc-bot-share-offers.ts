@@ -20,6 +20,11 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
     return await mintBotShareOffer(this.botShareOfferDeps(), ask)
   }
 
+  /** See `BotShareDevices.syncBotShareDeviceNames`. */
+  async syncBotShareDeviceNames(): Promise<void> {
+    await this.botShareDevices?.syncLegacyNames()
+  }
+
   /** A teammate's computer asked for its phone's key: see `provisionBotSharePhone`. */
   async provisionBotSharePhone(
     parentDeviceId: string,
@@ -39,6 +44,9 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
   }
 
   private botShareOfferDeps(): BotShareOfferDeps {
+    if (this.platform === 'win32') {
+      throw new Error('share_offer_unavailable')
+    }
     const store = this.botShareDevices
     const relay = this.mobileRelayPairingProvider
     const hostPublicKeyB64 = this.e2eeKeypair?.publicKeyB64

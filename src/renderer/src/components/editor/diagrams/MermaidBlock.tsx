@@ -8,7 +8,6 @@ import React, {
   useState
 } from 'react'
 import { Maximize2 } from 'lucide-react'
-import '@/assets/mermaid-diagrams.css'
 import {
   mermaidSvgHasAuthoredLabelColors,
   readableMermaidLabels,

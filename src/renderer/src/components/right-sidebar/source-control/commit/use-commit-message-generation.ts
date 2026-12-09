@@ -190,9 +190,9 @@ export function useSourceControlCommitMessageGeneration({
             if (succeeded) {
               setCommitMessageGenerationRecord(activeCommitMessageGenerationKey, succeeded)
             }
-            // Preserve typed (non-whitespace) edits and drop cancelled runs even if the host succeeds; their message may describe obsolete changes.
+            // Preserve typed edits and drop cancelled runs even if the host succeeds; their message may describe obsolete changes.
             updateCommitDraft((current) =>
-              !succeeded || current.trim().length > 0 ? current : result.message
+              !succeeded || current.length > 0 ? current : result.message
             )
             useAppStore.getState().recordFeatureInteraction('ai-commit-generation')
             operationStore.setState({ generateError: null })
@@ -289,7 +289,7 @@ export function useSourceControlCommitMessageGeneration({
       return
     }
     updateCommitDraft((current) =>
-      current.trim().length > 0 ? current : (activeCommitMessageGenerationRecord.message ?? '')
+      current.length > 0 ? current : (activeCommitMessageGenerationRecord.message ?? '')
     )
     updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
       markCommitMessageGenerationHydrated(record)

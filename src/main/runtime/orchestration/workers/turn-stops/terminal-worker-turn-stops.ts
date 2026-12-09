@@ -35,17 +35,11 @@ import {
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
-import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
+import { terminalRequestError } from './terminal-request-error'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
-  awaitLimitSwitch?: (
-    paneKey: string,
-    stateStartedAt: number
-  ) => Promise<TerminalLimitSwitchOutcome> | null
-  classifyLimit?: (row: AgentStatusIpcPayload, now: number) => TerminalAdapterLimitMatch | null
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   getHandle: (paneKey: string) => string | null
   getProcessIncarnation: (handle: string) => string | null
@@ -117,7 +111,7 @@ export class TerminalWorkerTurnStops {
 
   /** A pane restored at rest: its stop came while Orca was down, so no live edge announced it. A turn
    *  its user stopped, or a session boundary, is no news here either, as it is live. */
-  async reportRestingPane(paneKey: string, skipLimitSwitch = false): Promise<void> {
+  async reportRestingPane(paneKey: string): Promise<void> {
     const row = this.deps.readHookRow(paneKey)
     if (this.backgroundWaits.reportFailedLeadTurn(paneKey, row)) {
       return
@@ -136,20 +130,12 @@ export class TerminalWorkerTurnStops {
         dispatchId,
         ...readCoordinatorMailSnapshot(resolved.db, dispatchId)
       },
-      row,
-      skipLimitSwitch
+      row
     )
   }
 
   /** `latest` is the stop's row at delivery, holding a reply read from the transcript since. */
-  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload, fromRest = false) {
-    const pendingSwitch = fromRest
-      ? null
-      : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
-    const switchOutcome = pendingSwitch ? await pendingSwitch : null
-    if (switchOutcome?.outcome === 'moved' && switchOutcome.continued) {
-      return
-    }
+  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload): Promise<void> {
     const stopped = this.stillStopped(stop)
     if (!stopped) {
       return
@@ -163,14 +149,7 @@ export class TerminalWorkerTurnStops {
           ? 'errored'
           : 'finished'
     // A failure the agent typed is worded as chat workers word it; the screen adds nothing.
-    const at = stop.row.mainAgent?.stateStartedAt ?? Date.now()
-    const requestError =
-      reason === 'errored'
-        ? terminalRequestError(stop.row, {
-            adapterLimit: this.deps.classifyLimit?.(stop.row, at),
-            reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
-          })
-        : null
+    const requestError = reason === 'errored' ? terminalRequestError(stop.row) : null
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
     const lastOutput = requestError
       ? undefined

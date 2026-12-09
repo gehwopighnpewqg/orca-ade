@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import iconv from 'iconv-lite'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
@@ -24,10 +25,7 @@ const utf16Text = '// É Ċ test\n'
 const utf16WithoutBom = Buffer.from(utf16Text, 'utf16le')
 const shiftJisText =
   '// 日本語の文字コードを判定します。これは変更内容を確認するためのテストです。\n'
-const shiftJisBytes = Buffer.from(
-  '2f2f2093fa967b8cea82cc95b68e9a8352815b836882f094bb92e882b582dc82b7814282b182ea82cd95cf8d5893e0976582f08a6d944682b782e982bd82df82cc83658358836782c582b781420a',
-  'hex'
-)
+const shiftJisBytes = iconv.encode(shiftJisText, 'shiftjis')
 const latin1Text = '// À côté du café, Élise prépare déjà un gâteau à la crème.\n'
 const latin1Bytes = Buffer.from(latin1Text, 'latin1')
 

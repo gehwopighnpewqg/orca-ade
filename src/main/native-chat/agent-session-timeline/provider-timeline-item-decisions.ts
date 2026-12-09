@@ -182,10 +182,7 @@ export function decideFrame(
       {
         reservedBytes: estimateStructuredAgentSessionItemBytes(row.identity, frame.body),
         lifecycle: false,
-        options: {
-          ...event.producer,
-          turnScope: providerTimelinePlacement(context, state, event.join)
-        },
+        options: { turnScope: providerTimelinePlacement(context, state, event.join) },
         resolution: {
           kind: 'literal',
           identity: row.identity,

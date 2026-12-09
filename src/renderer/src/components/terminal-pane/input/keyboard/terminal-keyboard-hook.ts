@@ -112,6 +112,7 @@ export function useTerminalKeyboardShortcuts({
       keybindings,
       terminalShortcutPolicy,
       ...runtime,
+      isMac,
       isWindows,
       shortcutPlatform,
       getKeyboardSplitTelemetrySource: () =>

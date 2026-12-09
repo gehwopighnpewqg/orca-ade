@@ -8,12 +8,10 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
   isWslMappedDriveLastKnownInWsl,
-  wslMappedDriveLastKnownWslShare,
   rememberWslMappedDriveFailure,
   rememberWslMappedDriveRead,
   wslMappedDriveLastKnownShare
 } from './wsl-mapped-drive-last-known'
-import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
 
 const RESOLVE_TIMEOUT_MS = 2_000
 const CACHE_TTL_MS = 60_000
@@ -23,8 +21,6 @@ export type WslMappedDriveShareDeps = {
   platform: NodeJS.Platform
   /** The drive root's final path; a mapped network drive answers with its UNC share. */
   realpathRoot: (root: string) => Promise<string>
-  /** Whether reading `root` now would boot a stopped distro (or WSL can't say it won't). */
-  isRootBlocked: (root: string) => Promise<boolean>
   now: () => number
   timeoutMs: number
 }
@@ -43,23 +39,13 @@ const defaultDeps: WslMappedDriveShareDeps = {
     new Promise((resolve, reject) =>
       realpath.native(root, (error, real) => (error ? reject(error) : resolve(real)))
     ),
-  isRootBlocked: async (root) => (await blockedWslDistroForPath(root)) !== null,
   now: Date.now,
   timeoutMs: RESOLVE_TIMEOUT_MS
 }
 
 /** The UNC share a drive letter maps into a distro, or null for any other drive. */
-async function resolveDriveShare(
-  letter: string,
-  deps: WslMappedDriveShareDeps,
-  userAct = false
-): Promise<string | null> {
+function resolveDriveShare(letter: string, deps: WslMappedDriveShareDeps): Promise<string | null> {
   const key = letter.toUpperCase()
-  // In the background, a letter last known in a stopped distro keeps that answer: reading its root
-  // boots the distro. A user's add or drop reads it, so a remapped drive saves its new share.
-  if (!userAct && isWslMappedDriveLastKnownInWsl(key) && (await deps.isRootBlocked(`${key}:\\`))) {
-    return wslMappedDriveLastKnownWslShare(key)
-  }
   const cached = cache.get(key)
   const entry =
     cached && (cached.settledAt === null || deps.now() - cached.settledAt < CACHE_TTL_MS)
@@ -100,8 +86,7 @@ function startDriveLookup(key: string, deps: WslMappedDriveShareDeps): CacheEntr
  */
 export async function resolveWslMappedDrivePath(
   path: unknown,
-  deps: WslMappedDriveShareDeps = defaultDeps,
-  options: { userAct?: boolean } = {}
+  deps: WslMappedDriveShareDeps = defaultDeps
 ): Promise<string | null> {
   if (deps.platform !== 'win32' || typeof path !== 'string') {
     return null
@@ -110,7 +95,7 @@ export async function resolveWslMappedDrivePath(
   if (!match) {
     return null
   }
-  const share = await resolveDriveShare(match[1], deps, options.userAct)
+  const share = await resolveDriveShare(match[1], deps)
   if (!share) {
     return null
   }
@@ -210,8 +195,9 @@ export async function classifyWslMappedDrive(
   if (settled) {
     return settled
   }
-  const wslShare = wslMappedDriveLastKnownWslShare(letter)
-  return wslShare ? { share: wslShare } : null
+  return isWslMappedDriveLastKnownInWsl(letter, deps.now())
+    ? wslMappedDriveLastKnownShare(letter, Number.POSITIVE_INFINITY, deps.now())
+    : null
 }
 
 /**
@@ -229,18 +215,4 @@ export function wslMappedDriveMatches(
     (expectedShare === undefined ||
       normalizeRuntimePathForComparison(share) === normalizeRuntimePathForComparison(expectedShare))
   )
-}
-
-/**
- * A user act on a drive-letter path last known in WSL (Start and scan, Retry) asks Windows again, so
- * a drive remapped since is not woken or gated as the old distro.
- */
-export async function refreshWslMappedDriveForUserAct(
-  path: string,
-  deps: WslMappedDriveShareDeps = defaultDeps
-): Promise<void> {
-  const letter = DRIVE_PATH.exec(path)?.[1]
-  if (deps.platform === 'win32' && letter && isWslMappedDriveLastKnownInWsl(letter)) {
-    await readWslMappedDriveShareNow(letter, deps)
-  }
 }

@@ -7,8 +7,7 @@ import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { nativeChatPermissionModeLabel } from '../../native-chat/session/options/controls/native-chat-permission-mode-labels'
-import type { AgentPickerKeptDefaultPermission } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { AgentPermissionChoiceName, PermissionDefaultBadge } from './AgentPermissionChoiceItems'
+import { AgentPermissionChoiceName } from './AgentPermissionChoiceItems'
 import { AgentPermissionMenuOptions } from './AgentPermissionMenuOptions'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import { agentPermissionChoiceLabel } from './agent-permission-choice-label'
@@ -17,7 +16,7 @@ export function AgentPermissionMenu({
   agentId,
   label,
   permission,
-  defaultPermission,
+  inheritLabel,
   onOpenChange,
   disabled,
   size = 'xs',
@@ -28,7 +27,7 @@ export function AgentPermissionMenu({
   agentId: string
   label: string
   permission: AgentPermissionChoiceRow
-  defaultPermission?: AgentPickerKeptDefaultPermission
+  inheritLabel?: string
   onOpenChange?: (open: boolean) => void
   disabled?: boolean
   size?: 'xs' | 'sm'
@@ -38,13 +37,8 @@ export function AgentPermissionMenu({
   rawValue?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const followAll = t('settings.agents.permissionSameAsAll', 'Same as all agents')
+  const followAll = inheritLabel ?? t('settings.agents.permissionSameAsAll', 'Same as all agents')
   const ownLabel = agentPermissionChoiceLabel('own', label, t)
-  const ownShortLabel = t('settings.agents.permissionOwnShort', 'Own settings')
-  const triggerTooltip =
-    permission.source === 'all' && defaultPermission?.status === 'ready'
-      ? defaultPermission.tooltip
-      : undefined
   return (
     <div
       className={cn(
@@ -76,40 +70,15 @@ export function AgentPermissionMenu({
             aria-label={t('settings.agents.rowPermissionsLabel', '{{agent}} permissions', {
               agent: label
             })}
-            aria-description={triggerTooltip}
             className={cn('min-w-0 max-w-full', layout === 'stacked' && 'w-full justify-between')}
           >
             <span className="flex min-w-0 items-center gap-1.5 text-xs">
-              {permission.source === 'all' && defaultPermission ? (
-                defaultPermission.status === 'ready' ? (
-                  <>
-                    <PermissionDefaultBadge
-                      label={defaultPermission.badgeLabel}
-                      tooltip={defaultPermission.tooltip}
-                      size="sm"
-                    />
-                    <AgentPermissionChoiceName
-                      choice={defaultPermission.choice}
-                      ownLabel={ownShortLabel}
-                      ownIcon="settings"
-                      truncate
-                    />
-                  </>
-                ) : (
-                  <span className="truncate text-muted-foreground">{defaultPermission.label}</span>
-                )
-              ) : (
-                <>
-                  {permission.source === 'all' ? (
-                    <span className="shrink-0">{followAll} ·</span>
-                  ) : null}
-                  <AgentPermissionChoiceName
-                    choice={rawValue ? 'own' : permission.choice}
-                    ownLabel={rawValue ?? ownLabel}
-                    truncate
-                  />
-                </>
-              )}
+              {permission.source === 'all' ? <span className="shrink-0">{followAll} ·</span> : null}
+              <AgentPermissionChoiceName
+                choice={rawValue ? 'own' : permission.choice}
+                ownLabel={rawValue ?? ownLabel}
+                truncate
+              />
             </span>
             <ChevronDown className="size-3 shrink-0" />
           </Button>
@@ -122,13 +91,11 @@ export function AgentPermissionMenu({
           <AgentPermissionMenuOptions
             agentId={agentId}
             permission={permission}
-            defaultPermission={defaultPermission}
             disabled={disabled}
             rawValue={rawValue}
             showInherited={showInherited}
             followAll={followAll}
             ownLabel={ownLabel}
-            ownShortLabel={ownShortLabel}
           />
         </DropdownMenuContent>
       </DropdownMenu>

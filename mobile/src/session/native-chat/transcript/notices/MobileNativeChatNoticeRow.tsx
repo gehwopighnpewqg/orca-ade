@@ -42,7 +42,6 @@ import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-s
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
-import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -148,7 +147,7 @@ export function MobileNativeChatNoticeRow({
   })
   const muted = resolved || signedIn
   const reviewed = look.kind === 'settled-permission' || look.kind === 'auto-review-denied'
-  const diagnosticText = reviewed ? notice.text : detail && nativeChatHostDetailText(detail, t)
+  const diagnosticText = reviewed ? notice.text : detail
   const payload = notice.providerFrame?.payload
   const diagnosticBody = (
     <MobileNativeChatOwnedScrollView

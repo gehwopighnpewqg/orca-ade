@@ -1,7 +1,7 @@
 /**
- * IPC for a WSL move: the move itself (preview, start, cancel) and the renderer half of a committed
- * move's desktop rewrite. Every channel answers empty / refuses while the internal WSL hosts gate
- * is closed, before it touches anything. Bringing a moved project back here is retired.
+ * IPC for a WSL move: the move itself (preview, start, cancel), the renderer half of a committed
+ * move's desktop rewrite, and bringing a moved project back to this computer. Every channel answers
+ * empty / refuses while the internal WSL hosts gate is closed, before it touches anything.
  */
 import { ipcMain, type WebContents } from 'electron'
 import type {
@@ -29,8 +29,7 @@ import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
-import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
-import { readWslBridgeDistroRegistrations } from '../../wsl/discovery/wsl-bridge-distro-registrations'
+import { runTrackedWslMoveUndo } from '../../telemetry/wsl-move-undo-telemetry'
 
 import {
   wslHostsAcceptNewWork,
@@ -40,6 +39,8 @@ import {
 } from '../../wsl/host-lifecycle/wsl-host-gate'
 
 type WslHostsSetting = Parameters<typeof wslHostsOptedIn>[0]
+import type { WslMoveUndoPorts } from './wsl-move-undo-wiring'
+import { releaseWslMovedProjectHere } from './wsl-move-release-here'
 
 export const WSL_MOVE_HANDLER_CHANNELS = [
   'wslMove:listPendingRendererRewrites',
@@ -49,14 +50,10 @@ export const WSL_MOVE_HANDLER_CHANNELS = [
   'wslMove:cancel',
   'wslMove:listUnfinished',
   'wslMove:isRunning',
-  'wslMove:useProjectHereAgain',
-  'wslMove:distroRegistrations'
+  'wslMove:useProjectHereAgain'
 ] as const
 
 type RendererEvent = { sender?: Pick<WebContents, 'id' | 'session'> }
-
-export const WSL_MOVE_USE_HERE_RETIRED_MESSAGE =
-  'Use on this computer again is no longer available. The project stays on its WSL host; remove the host to remove it from Orca.'
 
 export function registerWslMoveHandlers(
   getUserDataPath: () => string,
@@ -64,6 +61,8 @@ export function registerWslMoveHandlers(
   isMainWindowRenderer: (senderId: number) => boolean,
   /** Built per call, only once the gate is open. */
   driverDeps?: () => WslMoveDriverDeps,
+  /** Undo's reach into the host; absent, there is no host to stop. */
+  undoPorts: () => WslMoveUndoPorts = () => ({ stopHostCopies: async () => 'stopped' }),
   /** The user's settings: the WSL hosts setting governs new moves; with it off, moved projects keep serving. */
   readSettings: () => WslHostsSetting = () => ({ experimentalWslHosts: true })
 ): void {
@@ -99,12 +98,7 @@ export function registerWslMoveHandlers(
     }
   )
   registerWslMoveDriverHandlers(getUserDataPath, isMainWindowRenderer, driverDeps, readSettings)
-  // Kept registered so a call gets a clear refusal rather than a missing-handler error.
-  ipcMain.handle('wslMove:useProjectHereAgain', (): WslMoveUseLocallyResult => ({
-    released: false,
-    reason: 'retired',
-    detail: WSL_MOVE_USE_HERE_RETIRED_MESSAGE
-  }))
+  registerWslMoveUseHereHandler(getUserDataPath, isMainWindowRenderer, undoPorts)
 }
 
 function registerWslMoveDriverHandlers(
@@ -147,35 +141,16 @@ function registerWslMoveDriverHandlers(
     'wslMove:start',
     async (event: RendererEvent, request: unknown): Promise<WslMoveResult> => {
       const parsed = parseWslMoveRequest(request)
-      const refused = refuseNewMove(event)
-      if (refused || !parsed || !driverDeps) {
-        return refused ?? invalidRequest()
-      }
-      const result = await runTrackedWslMove(driverDeps(), 'user', (deps) =>
-        moveProjectsToWslHost(deps, parsed)
+      return (
+        refuseNewMove(event) ??
+        (parsed && driverDeps
+          ? runTrackedWslMove(driverDeps(), 'user', (deps) => moveProjectsToWslHost(deps, parsed))
+          : invalidRequest())
       )
-      // A move from a project's menu bypasses the orchestrator; R38 must still check its distro.
-      if (result.outcome === 'moved') {
-        currentWslMoveOrchestrator()?.userMoveCommitted(parsed.distro)
-      }
-      return result
     }
   )
   ipcMain.handle('wslMove:listUnfinished', (): WslMoveUnfinished[] =>
     wslHostsServing() ? listUnfinishedWslMoves(getUserDataPath()) : []
-  )
-  // The bridge cards' "is this distro registered": reg.exe only, one read per minute for all windows.
-  // Serving, not new work: the cards still show in serve-only, as listUnfinished does.
-  ipcMain.handle('wslMove:distroRegistrations', (_event, request: unknown) =>
-    wslHostsServing()
-      ? readWslBridgeDistroRegistrations({
-          fresh:
-            typeof request === 'object' &&
-            request !== null &&
-            'fresh' in request &&
-            request.fresh === true
-        })
-      : null
   )
   // The quit prompt's question; a quit now loses the run, which the next launch undoes.
   ipcMain.handle('wslMove:isRunning', (): boolean => wslHostsGateOpen() && isAnyWslMoveRunning())
@@ -190,4 +165,51 @@ function registerWslMoveDriverHandlers(
 
 function invalidRequest(): WslMoveRefusal {
   return { outcome: 'refused', code: 'wsl_move_unavailable', detail: 'invalid-request' }
+}
+
+function registerWslMoveUseHereHandler(
+  getUserDataPath: () => string,
+  isMainWindowRenderer: (senderId: number) => boolean,
+  createUndoPorts: () => WslMoveUndoPorts
+): void {
+  ipcMain.handle(
+    'wslMove:useProjectHereAgain',
+    async (event: { sender?: WebContents }, request: unknown): Promise<WslMoveUseLocallyResult> => {
+      // Gate first: with it closed, nothing is read. Serve-only keeps the way back.
+      if (!wslHostsServing()) {
+        return { released: false, reason: 'gated-off' }
+      }
+      const sender = event.sender
+      if (!sender || !isMainWindowRenderer(sender.id)) {
+        return { released: false, reason: 'failed', detail: 'not-main-window' }
+      }
+      if (
+        typeof request !== 'object' ||
+        request === null ||
+        !('kind' in request) ||
+        !('id' in request) ||
+        typeof request.id !== 'string' ||
+        (request.kind !== 'repo' && request.kind !== 'folder')
+      ) {
+        return { released: false, reason: 'not-moved' }
+      }
+      const ref =
+        request.kind === 'repo' ? { repoId: request.id } : { folderWorkspaceId: request.id }
+      const unsavedWorkspaceIds =
+        'unsavedWorkspaceIds' in request && Array.isArray(request.unsavedWorkspaceIds)
+          ? request.unsavedWorkspaceIds.filter((id): id is string => typeof id === 'string')
+          : []
+      return runTrackedWslMoveUndo(
+        () => performance.now(),
+        (noteMove) =>
+          releaseWslMovedProjectHere(
+            getUserDataPath(),
+            ref,
+            unsavedWorkspaceIds,
+            createUndoPorts,
+            noteMove
+          )
+      )
+    }
+  )
 }

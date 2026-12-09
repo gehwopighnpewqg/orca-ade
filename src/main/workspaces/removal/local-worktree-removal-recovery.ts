@@ -12,8 +12,7 @@ import {
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import {
   normalizeLocalBranchRef,
-  type GitWorktreeExecOptions,
-  type VerifiedMergedBranchHead
+  type GitWorktreeExecOptions
 } from '../../git/worktrees/worktree-operation-options'
 import {
   deleteBranchOfUnregisteredWorktree,
@@ -44,7 +43,6 @@ type LocalPartialRemovalRecoveryArgs = {
   localWorktreeGitOptions: GitWorktreeExecOptions
   registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head' | 'locked' | 'lockReason'>
   deleteBranch: boolean
-  verifiedMergedBranch?: VerifiedMergedBranchHead
   closeWatcher: (worktreePath: string) => Promise<void>
   signal?: AbortSignal
   /** Rechecks the folder is still the accepted checkout immediately before its files are deleted. */
@@ -278,11 +276,7 @@ export async function recoverPartialLocalWorktreeRemoval(
     args.repoPath,
     args.canonicalWorktreePath,
     branchName ? { name: branchName, head } : null,
-    {
-      ...args.localWorktreeGitOptions,
-      deleteBranch: args.deleteBranch,
-      ...(args.verifiedMergedBranch ? { verifiedMergedBranch: args.verifiedMergedBranch } : {})
-    }
+    { ...args.localWorktreeGitOptions, deleteBranch: args.deleteBranch }
   )
 }
 

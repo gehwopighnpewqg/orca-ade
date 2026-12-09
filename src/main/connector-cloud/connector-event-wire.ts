@@ -117,8 +117,7 @@ export function toConnectorEvent(
           paneKey,
           running: event.running,
           open: event.open,
-          active: event.active,
-          tasks: event.tasks
+          active: event.active
         }
       }
       return cloudFeatures.has('workers' satisfies ConnectorCloudFeature)

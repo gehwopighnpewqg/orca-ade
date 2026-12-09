@@ -14,10 +14,7 @@ import {
   backfillAutomationRunNumbers,
   pruneAutomationRuns
 } from '../../../../shared/automations/history/automation-run-retention'
-import {
-  markLoadedAutomationRunsMalformed,
-  markLoadedAutomationRunsUnchanged
-} from '../automation-state/automation-runs-change-tracker'
+import { markLoadedAutomationRunsUnchanged } from '../automation-state/automation-runs-change-tracker'
 import { repairAnsweredTogetherRun } from '../../../../shared/automations/history/automation-run-answered-together'
 import { withoutTeammateWorkspaces } from '../../window-session-write'
 import {
@@ -76,14 +73,8 @@ export function normalizeLoadedAutomationRuns(
   parsed: PersistedState,
   markNeedsSave: () => void
 ): PersistedState['automationRuns'] {
-  const automationsMalformed =
-    parsed.automations !== undefined && !Array.isArray(parsed.automations)
   if (!Array.isArray(parsed.automationRuns)) {
-    const empty: PersistedState['automationRuns'] = []
-    if (parsed.automationRuns !== undefined || automationsMalformed) {
-      markLoadedAutomationRunsMalformed(empty)
-    }
-    return empty
+    return []
   }
   const runs = pruneAutomationRuns(backfillAutomationRunNumbers(parsed.automationRuns))
   let changed = runs.length !== parsed.automationRuns.length
@@ -102,17 +93,13 @@ export function normalizeLoadedAutomationRuns(
     }
     return next
   })
-  const result = changed ? decoded : parsed.automationRuns
-  if (automationsMalformed) {
-    markLoadedAutomationRunsMalformed(result)
-  }
   // Persist pruning/repair even when no unrelated save follows startup.
   if (changed) {
     markNeedsSave()
-  } else {
-    markLoadedAutomationRunsUnchanged(result)
+    return decoded
   }
-  return result
+  markLoadedAutomationRunsUnchanged(parsed.automationRuns)
+  return parsed.automationRuns
 }
 
 /** Repair untrusted catalog fields and persist them before republishing to paired clients. */

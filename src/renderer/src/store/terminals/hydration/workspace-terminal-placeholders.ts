@@ -29,14 +29,11 @@ function runtimePlaceholderOwner(
 export function buildRuntimeSessionPlaceholders({
   repos,
   runtimeHostIdByWorkspaceSessionKey,
-  worktreesByRepo,
-  isRepoCatalogKnown = () => false
+  worktreesByRepo
 }: {
   repos: readonly Repo[]
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   worktreesByRepo: Record<string, Worktree[]>
-  /** The host's whole project list (live or saved) is in `repos`. */
-  isRepoCatalogKnown?: (hostId: ExecutionHostId) => boolean
 }): {
   repos: readonly Repo[]
   worktreesByRepo: Record<string, Worktree[]>
@@ -61,8 +58,7 @@ export function buildRuntimeSessionPlaceholders({
       continue
     }
     const existingRepo = nextRepos.some((repo) => repo.id === parsed.repoId)
-    // A known list lacking the project keeps the workspace (its owner routes saves) but no `addedAt: 0` row.
-    if (!existingRepo && !isRepoCatalogKnown(hostId)) {
+    if (!existingRepo) {
       // Why: remote catalogs load after hydration but host-split session writes need owner metadata; skip if the repo id already exists to avoid duplicates.
       nextRepos = [
         ...nextRepos,

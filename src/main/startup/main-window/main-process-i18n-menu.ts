@@ -23,11 +23,10 @@ import { browserManager } from '../../browser/guest-lifecycle/manager/browser-ma
 
 export async function initializeMainProcessI18nAndMenu(): Promise<void> {
   const store = state.store
-  const settingsSource = store ?? state.nativeSettings
-  if (!settingsSource) {
+  if (!store) {
     throw new Error('Store must be initialized before menu')
   }
-  await setMainUiLanguage(settingsSource.getSettings().uiLanguage)
+  await setMainUiLanguage(store.getSettings().uiLanguage)
   logStartupMilestone('i18n-ready')
   registerAppMenu({
     appMenuLabel: state.devInstanceIdentity?.name ?? app.name,
@@ -83,9 +82,6 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
         state.mainWindow?.webContents.send('ui:toggleStatusBar')
         return
       }
-      if (!store) {
-        return
-      }
       const current = store.getSettings()
       // Missing default-on values must toggle from visible to hidden; the Mobile item is default-off.
       const next =
@@ -96,8 +92,8 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       rebuildAppMenu()
     },
     getAppearanceState: () => {
-      const settings = settingsSource.getSettings()
-      const ui = settingsSource.getUI()
+      const settings = store.getSettings()
+      const ui = store.getUI()
       return {
         showTasksButton: settings.showTasksButton !== false,
         showAutomationsButton: settings.showAutomationsButton !== false,

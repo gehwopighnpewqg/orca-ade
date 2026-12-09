@@ -50,8 +50,6 @@ export function resolveProviderUsagePolicy(
         : 'disabled'
     case 'grok':
       return isTuiAgentEnabled('grok', disabled) ? 'enabled' : 'disabled'
-    case 'kimi':
-      return isTuiAgentEnabled('kimi', disabled) ? 'enabled' : 'disabled'
     case 'antigravity':
       // Unchecking the Antigravity status item is the user's opt-out; paired viewers must not override it.
       return isTuiAgentEnabled('antigravity', disabled) &&
@@ -60,10 +58,7 @@ export function resolveProviderUsagePolicy(
         ? 'enabled'
         : 'disabled'
     case 'cursor':
-      // Unchecking the Cursor status item is the user's opt-out; IDE-only users still work when the CLI agent is disabled.
-      return statusBarItemShown && (isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown)
-        ? 'enabled'
-        : 'disabled'
+      return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'copilot':
       return isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'gemini':

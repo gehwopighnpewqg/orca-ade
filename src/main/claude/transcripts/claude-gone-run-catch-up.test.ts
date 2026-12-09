@@ -11,10 +11,7 @@ import {
   type AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import {
-  closeTestAgentSessionDatabase,
-  openTestAgentSessionDatabase
-} from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { openTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { openStructuredAgentSessionConversationJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import {
   recordingStructuredAgentSessionLogger,
@@ -98,7 +95,6 @@ afterEach(async () => {
     await close()
   }
   for (const root of roots.splice(0)) {
-    await closeTestAgentSessionDatabase(join(root, 'state'))
     await rm(root, { recursive: true, force: true })
   }
 })

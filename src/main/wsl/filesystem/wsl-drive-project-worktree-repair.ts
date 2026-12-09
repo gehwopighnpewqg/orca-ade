@@ -5,6 +5,7 @@
  * drive worktree whose `.git` points back at it, nothing is touched. Repair only rewrites each
  * named worktree's `.git` file and its `worktrees/<id>/gitdir`; it never deletes.
  */
+import { stat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
 import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 import type { Project } from '../../../shared/project/project-types'
@@ -14,10 +15,7 @@ import {
   type WslWorktreeRepairBlockedRecord,
   type WslWorktreeRepairResult
 } from '../../../shared/wsl-move/wsl-worktree-repair-types'
-import {
-  checkWorktreeFolder,
-  type WorktreeFolderCheck
-} from '../../git/worktrees/removal/worktree-git-file-link'
+import { readWorktreeGitFileLink } from '../../git/worktrees/removal/worktree-git-file-link'
 import { isForeignLink, readWorktreeLinks } from '../../git/worktrees/removal/worktree-prune-guard'
 import type { WslDriveProjectDeps } from './wsl-drive-project-windows-git'
 
@@ -26,9 +24,16 @@ export type WslDriveProjectRepairDeps = Pick<WslDriveProjectDeps, 'runWindowsGit
   getRepos: () => readonly Pick<Repo, 'id' | 'path'>[]
   /** Each record under `<commonDir>/worktrees`: its folder (`entry`) and its `gitdir` link. */
   readWorktreeRecords?: (commonDir: string) => Promise<{ entry: string; link: string }[]>
-  /** Whether a worktree folder is there, and the `gitdir:` link in its `.git` file. */
-  checkFolder?: (worktreeDir: string) => Promise<WorktreeFolderCheck>
+  /** The `gitdir:` link in a worktree folder's `.git` file. */
+  readGitFileLink?: (worktreeDir: string) => Promise<string | null>
+  pathExists?: (path: string) => Promise<boolean>
 }
+
+const exists = (path: string): Promise<boolean> =>
+  stat(path).then(
+    () => true,
+    () => false
+  )
 
 // Windows paths compare without case or slash style.
 const sameWindowsPath = (a: string, b: string): boolean =>
@@ -58,7 +63,8 @@ export async function repairWslDriveProjectWorktrees(
   ) {
     return { outcome: 'failed', detail: 'repo-not-in-project' }
   }
-  const checkFolder = deps.checkFolder ?? checkWorktreeFolder
+  const pathExists = deps.pathExists ?? exists
+  const readGitFileLink = deps.readGitFileLink ?? readWorktreeGitFileLink
   const commonDir = win32.resolve(
     repo.path,
     (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repo.path)).trim()
@@ -74,13 +80,12 @@ export async function repairWslDriveProjectWorktrees(
       blocked.push({ path: shown, reason: 'out-of-reach' })
       continue
     }
-    const folder = await checkFolder(drivePath)
-    if (folder.state !== 'present') {
-      blocked.push({ path: shown, reason: folder.state })
+    if (!(await pathExists(drivePath))) {
+      blocked.push({ path: shown, reason: 'missing' })
       continue
     }
     // Repair rewrites the folder's `.git`: it must point back at this repo's record, not another's.
-    const backlink = folder.link
+    const backlink = await readGitFileLink(drivePath)
     const back = backlink && (toWindowsWslDrivePath(backlink) ?? win32.resolve(drivePath, backlink))
     if (!back || !sameWindowsPath(back, entry)) {
       blocked.push({ path: shown, reason: 'other-repo' })

@@ -1,5 +1,3 @@
-import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
-
 const MAX_WSL_HOME_CACHE_ENTRIES = 64
 const wslHomeCache = new Map<string, string>()
 
@@ -19,9 +17,7 @@ export function getCachedWslHome(distro: string): string | undefined {
   return home
 }
 
-/** Only a home probe (`wsl.exe -d`) remembers a home, and that probe started the distro. */
 export function rememberWslHome(distro: string, home: string): string {
-  signalWslDistroLaunched(distro)
   const key = cacheKey(distro)
   wslHomeCache.delete(key)
   wslHomeCache.set(key, home)

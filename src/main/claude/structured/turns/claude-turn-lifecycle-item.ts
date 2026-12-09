@@ -15,8 +15,6 @@ export type ClaudeCurrentTurn = {
   requestedAt?: number
   /** Anchor to the user echo, an unechoed started submission, or the provider-resumed lifecycle row. */
   userItemId: string
-  /** Root turn whose background task notification opened this turn, when idle. */
-  originTurnItemId?: string
   command?: ClaudeCommandTurn
 }
 
@@ -78,9 +76,8 @@ export function claudeTurnLifecycleItem(
   options: StructuredAgentSessionAppendOptions
   publishCoalescingKey: string
 } {
-  const { sessionId, turnId, startedAt, requestedAt, userItemId, originTurnItemId } = turn
+  const { sessionId, turnId, startedAt, requestedAt, userItemId } = turn
   const requested = requestedAt === undefined ? {} : { requestedAt }
-  const origin = originTurnItemId ? { originTurnItemId } : {}
   return {
     identity: claudeCurrentTurnIdentity(turn),
     body: agentJournalTurnBody(
@@ -93,10 +90,9 @@ export function claudeTurnLifecycleItem(
             ...requested,
             completedAt: end.completedAt,
             userItemId,
-            ...origin,
             ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })
           }
-        : { turnId, state: 'running', startedAt, ...requested, userItemId, ...origin }
+        : { turnId, state: 'running', startedAt, ...requested, userItemId }
     ),
     // Use the turn start timestamp so append latency does not inflate timing.
     options: end ? {} : { observedAt: startedAt },

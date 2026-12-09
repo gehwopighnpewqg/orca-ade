@@ -24,7 +24,6 @@ import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-wri
 import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
 import type { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
 import { toLocalWslDropPath } from './terminal-drop-local-wsl'
-import type { LocalWslDropTarget } from './terminal-drop-local-wsl'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 
@@ -32,7 +31,7 @@ export async function deliverNativeTerminalFileDrop(
   args: NativeDropFlowArgs & {
     owner: ReturnType<typeof captureTerminalDropTransportOwner>
     worktreeId: string
-    localWslDrop: LocalWslDropTarget | null
+    localWslDrop: boolean
   }
 ): Promise<void> {
   const {
@@ -168,7 +167,7 @@ async function uploadRuntimeDropPaths(
 
 async function pasteLocalDropPaths(
   args: NativeDropFlowArgs & {
-    localWslDrop: LocalWslDropTarget | null
+    localWslDrop: boolean
     targetShell: 'posix' | 'windows'
   }
 ): Promise<void> {
@@ -194,12 +193,9 @@ async function pasteLocalDropPaths(
   }
 
   // Keep non-WSL local paths in place; trailing spaces separate multiple dropped paths.
-  const { localWslDrop } = args
   await pasteResolvedDropPaths({
     ...args,
-    paths: localWslDrop
-      ? args.dataPaths.map((path) => toLocalWslDropPath(path, localWslDrop))
-      : args.dataPaths,
+    paths: args.localWslDrop ? args.dataPaths.map(toLocalWslDropPath) : args.dataPaths,
     targetShell: args.targetShell,
     previewPaths: args.dataPaths
   })

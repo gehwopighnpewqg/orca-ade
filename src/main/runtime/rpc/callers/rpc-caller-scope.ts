@@ -57,8 +57,16 @@ export function denyRpcMethodForCaller(
   scope: RpcCallerScope,
   methodName: string,
   permission: RpcMethodPermission | undefined,
-  share: RpcMethodShare | undefined
+  share: RpcMethodShare | undefined,
+  platform: NodeJS.Platform = process.platform
 ): string | null {
+  // The ADE Windows desktop is an outbound SSH client, not a paired runtime host.
+  if (platform === 'win32' && scope.kind !== 'owner') {
+    return 'Incoming paired runtime access is disabled on Orca ADE Windows.'
+  }
+  if (platform === 'win32' && methodName.startsWith('computer.')) {
+    return 'Computer Use is disabled in Orca ADE.'
+  }
   if (scope.kind === 'mobile') {
     if (!MOBILE_RPC_METHOD_ALLOWLIST.has(methodName)) {
       return `Method '${methodName}' is not available to mobile clients`

@@ -11,6 +11,8 @@ const MARK_CLASS = {
   strike: 'nc-md-strike',
   code: 'nc-md-code'
 } as const
+// Both themes ride on the token, as the transcript's code blocks color theirs.
+const TOKEN_CLASS = 'text-(color:--syntax-light) dark:text-(color:--syntax-dark)'
 // Fence languages people type short; the picker lists full names.
 const LANGUAGE_ALIASES = new Map(
   Object.entries({
@@ -136,10 +138,11 @@ function codeDecorations(
   for (const syntaxLine of highlights.progress(ordinal, language, code)?.lines ?? []) {
     let at = block.body.from + syntaxLine.start
     for (const token of syntaxLine.tokens) {
-      if (token.color && token.content.trim()) {
+      if ((token.light || token.dark) && token.content.trim()) {
         decorations.push(
           Decoration.inline(index.position(at), index.position(at + token.content.length), {
-            style: `color:${token.color}`
+            class: TOKEN_CLASS,
+            style: `--syntax-light:${token.light ?? 'inherit'};--syntax-dark:${token.dark ?? 'inherit'}`
           })
         )
       }

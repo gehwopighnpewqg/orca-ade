@@ -2,7 +2,7 @@ import { getAutomationRunRepoId } from '../../../../../shared/automations/histor
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { AutomationListRow } from './automation-list-row-identity'
-import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
+import { getAgentLabel } from '../authoring/automation-draft-model'
 import {
   automationListSearchIndexMatches,
   buildAutomationListSearchFingerprint,
@@ -60,7 +60,7 @@ export function buildAutomationSearchFields(
       path: repo?.path
     }),
     workspace: buildAutomationWorkspaceSearchText(automation, context.worktreeMap),
-    agent: automationAgentLabel(automation),
+    agent: getAgentLabel(automation.agentId),
     // Use the row’s own host; bare-ID lookup would give colliding authorities the same search label.
     host: row.hostLabel,
     prompt: automation.prompt

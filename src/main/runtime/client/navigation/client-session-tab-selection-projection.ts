@@ -1,7 +1,7 @@
 import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { pickNextActiveTabAfterClose } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
-import { findClosedGroupSuccessorId } from '../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { findSiblingGroupId } from '../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 
 export type ClientSessionTabSelection = {
   activeTabId: string | null
@@ -112,14 +112,14 @@ export function projectClientSessionTabSelection(
     return { ...group, activeTabId }
   })
   const shownGroups = tabGroups?.filter((group) => group.tabOrder.length > 0)
-  // Match desktop collapseGroupLayout: hand an empty group to the adjacent group.
-  const successorGroupId =
+  // Match desktop collapseGroupLayout: hand an empty group to its split sibling.
+  const siblingGroupId =
     selection.activeGroupId && before?.tabGroupLayout
-      ? findClosedGroupSuccessorId(before.tabGroupLayout, selection.activeGroupId)
+      ? findSiblingGroupId(before.tabGroupLayout, selection.activeGroupId)
       : null
   const selectedGroup =
     shownGroups?.find((group) => group.id === selection.activeGroupId) ??
-    shownGroups?.find((group) => group.id === successorGroupId) ??
+    shownGroups?.find((group) => group.id === siblingGroupId) ??
     shownGroups?.[0]
   const activeTab =
     snapshot.tabs.find((tab) => tab.id === selection.activeTabId) ??

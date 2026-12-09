@@ -68,6 +68,32 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     vi.useRealTimers()
   })
 
+  it('keeps the ADE manual-only updater uninitialized and refuses in-app updates', async () => {
+    const feedCalls = autoUpdater.setFeedURL.mock.calls.length
+    const downloadCalls = autoUpdater.downloadUpdate.mock.calls.length
+    const installCalls = autoUpdater.quitAndInstall.mock.calls.length
+    const updater = new UpdaterSetup(true)
+    updater.setupAutoUpdater(null, {
+      getAutomaticUpdateMode: () => 'auto',
+      getTeamUpdatePolicy: () => ({ orgIds: ['org-1'], forceUpdates: true })
+    })
+    updater.checkForUpdates()
+    updater.applyAutomaticUpdatesSetting()
+    updater.checkForUpdatesFromMenu()
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', retryable: false })
+    updater.downloadUpdate()
+    updater.quitAndInstall('manual')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(updater.getRemoteServerUpdateSupport().automatic).toBe(false)
+    expect(() => updater.checkForRemoteServerUpdate('test')).toThrow('remote_update_manual_required')
+    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    expect(autoUpdater.setFeedURL.mock.calls.length).toBe(feedCalls)
+    expect(autoUpdater.downloadUpdate.mock.calls.length).toBe(downloadCalls)
+    expect(autoUpdater.quitAndInstall.mock.calls.length).toBe(installCalls)
+    expect(fetchNudge).not.toHaveBeenCalled()
+    expect(fetchNewerReleaseTagsWithReadiness).not.toHaveBeenCalled()
+  })
+
   it('cancels an in-flight preflight check when automatic updates are turned off', async () => {
     let resolvePreflight!: (value: { state: 'ready'; tags: string[] }) => void
     fetchNewerReleaseTagsWithReadiness.mockImplementation(

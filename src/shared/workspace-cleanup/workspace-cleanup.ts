@@ -30,8 +30,6 @@ export type WorkspaceCleanupMergeEvidence = {
     number: number
     provider: Exclude<HostedReviewProvider, 'unsupported'>
     containsHead: boolean
-    /** Exact commit OID verified against the merged review when `containsHead` is true. */
-    headOid?: string
   }
   /** Closed (unmerged) review for the branch; used for dedicated bot cleanup when HEAD is pushed. */
   closedReview?: {
@@ -198,9 +196,8 @@ export const WORKSPACE_CLEANUP_FORCE_REMOVE_BLOCKERS: ReadonlySet<WorkspaceClean
   new Set(['dirty-files', 'unpushed-commits', 'unknown-base'])
 
 // Active deletion uses sidebar-style focus handoff; live agents require stop confirmation at deletion, so neither blocks bulk selection (STA-4686).
-// Bot-held rows stay individually removable, but bulk "Select all" never sweeps active, shared, or unverified bot workspaces.
 export const WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS: ReadonlySet<WorkspaceCleanupBlocker> =
-  new Set(['dismissed', 'bot-work-active', 'bot-workspace-shared', 'bot-storage-unverified'])
+  new Set(['dismissed'])
 
 export function canQueueWorkspaceCleanupCandidate(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers'>

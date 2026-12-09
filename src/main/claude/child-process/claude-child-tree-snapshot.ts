@@ -1,6 +1,6 @@
 import type { DescendantSnapshot } from '../../pty/process-retirement/pty-descendant-termination'
 
-// Non-atomic scans may omit live rows; retain them, and let a fresher same-root row supersede a reused or setpgid PID.
+// Non-atomic scans may omit live rows; retain them, but reject any PID whose identity changed.
 function mergeRowsByPid<Row extends { pid: number }>(
   previous: readonly Row[],
   next: readonly Row[],
@@ -19,24 +19,12 @@ function mergeRowsByPid<Row extends { pid: number }>(
     merged.set(row.pid, row)
     capturedAtMsByPid[String(row.pid)] = previousBoundary(row)
   }
-  const seenInNext = new Map<number, Row>()
   for (const row of next) {
-    const duplicate = seenInNext.get(row.pid)
-    if (duplicate) {
-      if (!sameIdentity(duplicate, row)) {
-        return null
-      }
-      continue
-    }
-    seenInNext.set(row.pid, row)
     const prior = merged.get(row.pid)
     if (prior && !sameIdentity(prior, row)) {
-      const boundary = nextBoundary(row)
-      if (boundary < previousBoundary(prior)) {
-        return null
-      }
-      capturedAtMsByPid[String(row.pid)] = boundary
-    } else if (!prior) {
+      return null
+    }
+    if (!prior) {
       capturedAtMsByPid[String(row.pid)] = nextBoundary(row)
     }
     merged.set(row.pid, row)
@@ -75,9 +63,8 @@ export function mergeClaudeDescendantSnapshots(
   if (!descendants) {
     return null
   }
-  const { capturedAtMsByPid: _ignored, ...rest } = next
   return {
-    ...rest,
+    ...next,
     // Retained rows keep their first capture boundary; the scalar stays current for legacy consumers.
     descendants: descendants.rows,
     ...(descendants.capturedAtMsByPid ? { capturedAtMsByPid: descendants.capturedAtMsByPid } : {})

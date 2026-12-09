@@ -225,14 +225,9 @@ export function restartStaleMcpSessions(
 export function startMcpServerSignIn(
   target: RuntimeClientTarget,
   id: string,
-  mode: 'routed' | 'paste',
-  callerLoopbackPort?: number
+  mode: 'routed' | 'paste'
 ): Promise<BotToolSignInAttemptView> {
-  return call(target, 'signIn.start', {
-    id,
-    mode,
-    ...(callerLoopbackPort !== undefined ? { callerLoopbackPort } : {})
-  })
+  return call(target, 'signIn.start', { id, mode })
 }
 
 export function waitMcpServerSignIn(

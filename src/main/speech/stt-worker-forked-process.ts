@@ -1,6 +1,5 @@
 import { dirname } from 'node:path'
 import { forkProcess } from '@orca/process-host/fork-process'
-import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
 import { getSttWorkerPath } from './stt-worker-paths'
 import {
@@ -18,7 +17,7 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
     cwd: dirname(process.execPath),
     // Structured clone keeps feed audio a Float32Array.
     serialization: 'advanced',
-    execArgv: isBunStandaloneRuntime() ? [] : ['--max-semi-space-size=4'],
+    execArgv: [],
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     env: nodeModeEnv(sttWorkerEnv(options))
   })

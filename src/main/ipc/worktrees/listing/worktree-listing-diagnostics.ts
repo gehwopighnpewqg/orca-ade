@@ -1,5 +1,4 @@
 import { shouldEmitBoundedWarning } from '../bounded-warning-dedupe'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 export const loggedWorktreeListFailures = new Set<string>()
 export const loggedMalformedWorktreeMetaKeys = new Set<string>()
@@ -28,6 +27,6 @@ export function describeWorktreeScanFailure(error: unknown): string {
     .join(' ')
   const reason = summary.length > 0 ? summary : 'Worktree scan failed with no diagnostic.'
   return reason.length > SCAN_FAILURE_REASON_MAX_CHARS
-    ? `${sliceAtCodeUnitLimit(reason, SCAN_FAILURE_REASON_MAX_CHARS - 1)}…`
+    ? `${reason.slice(0, SCAN_FAILURE_REASON_MAX_CHARS - 1)}…`
     : reason
 }

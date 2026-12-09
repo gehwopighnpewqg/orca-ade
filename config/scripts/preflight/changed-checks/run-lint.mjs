@@ -12,6 +12,7 @@ import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocat
 export const LINT_STEPS = [
   'check:import-boundaries',
   'verify:localization-extraction',
+  'audit:anti-slop',
   'audit:code-quality:type-aware',
   'check:code-quality:changed',
   'check:test-file-runners',

@@ -18,7 +18,6 @@ import {
   hasConversationHistorySinceClear,
   writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
-import { failureHoldsMail } from '../../agent-session-journal/queued-messages/queued-message-pause'
 
 export type ProviderSwitchHostContext = Pick<
   StructuredAgentSessionMutationContext,
@@ -155,15 +154,7 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
-  let journalChanged = await writeOwedProviderSwitchDivider(session.journal, updated)
-  if (record.provider !== target.provider) {
-    const pauses = await session.journal.queuedMessages.pauses()
-    if (pauses.length > 0 && pauses.every(failureHoldsMail)) {
-      await session.journal.write({ kind: 'queue-resume', fence: updated.lease.runtimeFence })
-      journalChanged = true
-    }
-  }
-  if (journalChanged) {
+  if (await writeOwedProviderSwitchDivider(session.journal, updated)) {
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)

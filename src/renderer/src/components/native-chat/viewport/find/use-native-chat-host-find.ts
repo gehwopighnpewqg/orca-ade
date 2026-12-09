@@ -171,11 +171,7 @@ export function useNativeChatHostFind({
     setDrawnMatches(matches)
     settleLanding(matches, allMatches)
   }
-  const drawn = useNativeChatFindMatches({
-    ...drawnArgs,
-    foldSearchVariants: host?.foldSearchVariants,
-    onSearched
-  })
+  const drawn = useNativeChatFindMatches({ ...drawnArgs, onSearched })
   // Async answers land through the latest render's view, and only for the query they answer.
   const landRef = useRef((_hit: NativeChatFindHit, _for: string) => {})
   useLayoutEffect(() => {

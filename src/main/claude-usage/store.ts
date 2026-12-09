@@ -141,14 +141,10 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
 
   async getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage> {
     await this.whenLoaded()
-    return resolveAutomationRunUsage(
-      input,
-      {
-        getState: () => this.state,
-        refresh: (force) => this.refresh(force),
-        isScanning: () => this.getScanState().isScanning
-      },
-      { signal: this.host.signal }
-    )
+    return resolveAutomationRunUsage(input, {
+      getState: () => this.state,
+      refresh: (force) => this.refresh(force),
+      isScanning: () => this.getScanState().isScanning
+    })
   }
 }

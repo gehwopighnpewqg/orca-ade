@@ -20,8 +20,6 @@ type Reading = {
   subagents: Set<string>
   /** Subagents told to outlive their turn; the rest ran in the foreground. */
   backgroundSubagents: Set<string>
-  /** Task/tool id -> launching turn item id (or root origin turn item id). */
-  launchOriginByKey: Map<string, string>
 }
 
 /** The saved facts a Claude acquisition reads in one observation, before translating. */
@@ -42,7 +40,6 @@ export type ClaudeJournalSnapshot = {
   ][]
   subagents: string[]
   backgroundSubagents?: string[]
-  launchOriginByKey?: [key: string, originTurnItemId: string][]
   threadGoal: JournalThreadGoalSource
 }
 
@@ -138,11 +135,6 @@ export class ClaudeJournaledSubagents {
   isBackgroundSubagent = (taskId: string): boolean =>
     this.read()?.backgroundSubagents.has(taskId) === true
 
-  launchOrigin = (taskId?: string, toolUseId?: string): string | undefined => {
-    const map = this.read()?.launchOriginByKey
-    return (toolUseId ? map?.get(toolUseId) : undefined) ?? (taskId ? map?.get(taskId) : undefined)
-  }
-
   /** Dereference the acquisition's current snapshot; a replacement swaps it whole. */
   private read(): Reading | null {
     const snapshot = this.current()
@@ -165,8 +157,7 @@ export class ClaudeJournaledSubagents {
           ])
         ),
         subagents: new Set(snapshot.subagents),
-        backgroundSubagents: new Set(snapshot.backgroundSubagents ?? []),
-        launchOriginByKey: new Map(snapshot.launchOriginByKey ?? [])
+        backgroundSubagents: new Set(snapshot.backgroundSubagents ?? [])
       }
     }
     return this.reading
@@ -181,8 +172,7 @@ function read(journal: Pick<ClaudeLinkageJournal, 'visitItemsWithLinkage'>): Rea
     latestParent: new Map(),
     backgrounds: new Map(),
     subagents: new Set(),
-    backgroundSubagents: new Set(),
-    launchOriginByKey: new Map()
+    backgroundSubagents: new Set()
   }
   journal.visitItemsWithLinkage((itemId, _sequence, body, linkage) => {
     if (linkage.agentId !== undefined && linkage.producerKind === 'agent') {

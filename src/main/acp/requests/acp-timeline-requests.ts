@@ -11,10 +11,7 @@ import { AcpRpcError } from '../transport/acp-errors'
 import { ACP_FORM_ELICITATION_METHOD, acpFormElicitationPresentation } from './acp-form-elicitation'
 import { acpUrlElicitationPresentation, isAcpUrlElicitation } from './acp-url-elicitation'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  isAgentJournalPromptIntent
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { isAgentJournalPromptIntent } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 export function acpPermissionPresentation(
   params: unknown,
@@ -84,19 +81,7 @@ export function translateAcpRequest(
   }
   const tool = requestToolSchema.safeParse(params)
   const callId = tool.success ? (tool.data.toolCall?.toolCallId ?? tool.data.toolCallId) : undefined
-  const childAgentId = callId
-    ? options.dialect.toolCallAgentId?.(options.sessionId, callId)
-    : undefined
-  const producer = childAgentId
-    ? { producer: { agentId: childAgentId, producerKind: 'agent' as const } }
-    : {}
-  const join = childAgentId
-    ? {
-        thread: options.sessionId,
-        scope: AGENT_JOURNAL_THREAD_SCOPE,
-        scopeItems: [`tool:${callId}`]
-      }
-    : { thread: options.sessionId, ...(callId ? options.tools.join(callId) : {}) }
+  const join = { thread: options.sessionId, ...(callId ? options.tools.join(callId) : {}) }
   const settlement =
     method === 'session/request_permission'
       ? undefined
@@ -118,8 +103,7 @@ export function translateAcpRequest(
                   presentation: 'plan-document',
                   text: plan
                 },
-                join,
-                ...producer
+                join
               }
             ]
     }
@@ -138,15 +122,7 @@ export function translateAcpRequest(
       return { events: [] }
     }
     return {
-      events: [
-        {
-          type: 'provider.frame',
-          frameKind: `request:${method}`,
-          payload: params,
-          join,
-          ...producer
-        }
-      ]
+      events: [{ type: 'provider.frame', frameKind: `request:${method}`, payload: params, join }]
     }
   }
   return {
@@ -157,7 +133,6 @@ export function translateAcpRequest(
         request: `${method}:${JSON.stringify(id)}`,
         body: presentation.body,
         join,
-        ...producer,
         // The live exchange ends only by answer or withdrawal, not with the turn that shows it.
         outlivesTurn: true
       }

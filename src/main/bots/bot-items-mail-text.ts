@@ -65,7 +65,7 @@ export function botItemChangeMail(
   const who =
     actor?.kind === 'owner'
       ? actor.person
-        ? inlineUntrusted(actor.person.name, 120) || 'Your owner'
+        ? `Your owner's teammate ${actor.person.name}`
         : 'Your owner'
       : actor?.kind === 'bot'
         ? actor.botId === lead?.item.ownerBotId

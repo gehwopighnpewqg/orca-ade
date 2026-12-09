@@ -186,7 +186,6 @@ export function AutomationsDetailPane({
         projectName={selectedRepoDisplayName}
         projectDefaultBaseRef={selectedRepoDefaultBaseRef}
         workspaceName={selectedWorkspaceName}
-        botName={bots.find((bot) => bot.id === selected?.bot?.botId)?.name}
         hostEntry={selectedHostEntry}
         hostLabelById={hostLabelById}
         runNowAvailability={selectedRunNowAvailability}

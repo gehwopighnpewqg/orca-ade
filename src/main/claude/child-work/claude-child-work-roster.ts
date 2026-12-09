@@ -111,16 +111,15 @@ export function claudeTaskSeenAgain(task: DecodedClaudeTask): DecodedClaudeTask 
   return seen
 }
 
-/** The marks a refreshed task keeps: its orchestration command, and that its own call has returned,
- *  the latter only while it is the same run (a new tool call is a new run that has not returned yet). */
+/** The marks a refreshed task keeps: waiting on agents, and that its own call has returned, the latter
+ *  only while it is the same run (a new tool call is a new run that has not returned yet). */
 export function claudeCarriedMarks(
   existing: DecodedClaudeTask | undefined,
   toolUseId: string | undefined,
-  orchestrationCommand?: string
-): Pick<DecodedClaudeTask, 'orchestrationCommand' | 'answered'> {
-  const command = orchestrationCommand ?? existing?.orchestrationCommand
+  awaitsAgents = false
+): Pick<DecodedClaudeTask, 'awaitsAgents' | 'answered'> {
   return {
-    ...(command !== undefined ? { orchestrationCommand: command } : {}),
+    ...(awaitsAgents || existing?.awaitsAgents ? { awaitsAgents: true as const } : {}),
     ...(existing?.answered && existing.toolUseId === toolUseId ? { answered: true as const } : {})
   }
 }

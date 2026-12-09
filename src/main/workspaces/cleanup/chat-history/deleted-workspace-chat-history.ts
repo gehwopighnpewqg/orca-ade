@@ -1,9 +1,14 @@
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  type AiVaultAgent,
   type AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { classifySession, type SweptSession } from './swept-transcript-eligibility'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { deleteHostAiVaultSessionsPermanently } from '../../../ai-vault/deletion/host-session-delete'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
@@ -19,6 +24,7 @@ import {
 } from './deleted-workspace-native-chats'
 import { isChatStillIdleInGoneFolder } from './transcript-last-cwd'
 import { checkCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   createCodexRolloutDeleteKeptCounts,
   deleteCodexRolloutsPermanently,
@@ -48,6 +54,11 @@ export type ChatHistorySweepParts = {
 export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' | 'budgetEndsAt'>
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
 
+type SweptSession = Pick<
+  AiVaultSession,
+  'agent' | 'filePath' | 'cwd' | 'modifiedAt' | 'executionHostId'
+>
+
 export type ChatHistorySweepDeps = {
   store: RuntimeStore
   now: number
@@ -70,7 +81,25 @@ export type ChatHistorySweepDeps = {
   onSummary?: (summary: ChatHistorySweepSummary) => void
   resumeAfter?: string
   budgetEndsAt?: number
-  botsRoot?: string | null
+}
+
+const SWEPT_AGENTS: ReadonlySet<AiVaultAgent> = new Set(['claude', 'codex'])
+
+function classifySession(
+  session: SweptSession,
+  now: number
+): 'sweepable' | 'idleGrace' | 'ignored' {
+  if (
+    normalizeExecutionHostId(session.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
+    !SWEPT_AGENTS.has(session.agent) ||
+    parseWslUncPath(session.filePath)
+  ) {
+    return 'ignored'
+  }
+  const modifiedAt = Date.parse(session.modifiedAt)
+  return !Number.isFinite(modifiedAt) || now - modifiedAt < WORKSPACE_CLEANUP_RULE_GRACE_MS
+    ? 'idleGrace'
+    : 'sweepable'
 }
 
 async function listInScope(
@@ -97,14 +126,14 @@ export async function sweepDeletedWorkspaceChatHistory(
 ): Promise<ChatHistorySweepParts> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   const foldersStarted = performance.now()
-  const listed = await readListedFolders(deps.store, deps.signal, deps.botsRoot)
+  const listed = await readListedFolders(deps.store, deps.signal)
   if (!listed.complete) {
     console.info('[workspace-cleanup] Chat history sweep skipped: listed folders incomplete')
     return deps.resumeAfter
       ? { transcripts: result, orcaChats: result, resumeAfter: deps.resumeAfter }
       : { transcripts: result, orcaChats: result }
   }
-  const parents = await readWorkspaceParents(deps.store, listed, deps.signal, deps.botsRoot)
+  const parents = await readWorkspaceParents(deps.store, listed, deps.signal)
   if (parents.ids.size === 0) {
     if (deps.isEnabled()) {
       console.info('[workspace-cleanup] Chat history sweep skipped: no workspace parent folders')
@@ -122,11 +151,10 @@ export async function sweepDeletedWorkspaceChatHistory(
             signal: deps.signal,
             listed,
             parentIds: parents.ids,
-            botsRoot: deps.botsRoot,
             isEnabled: isOrcaChatsEnabled
           },
           listNativeChats().flatMap((record) => {
-            const path = nativeChatWorkspaceFolder(record, deps.now, parents.botsRootPaths)
+            const path = nativeChatWorkspaceFolder(record, deps.now)
             return path ? [{ path, chat: record }] : []
           }),
           (_key, chats, stillGone) => forgetNativeChats(chats, stillGone)

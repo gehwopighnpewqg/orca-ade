@@ -1,7 +1,10 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepositoryPresenceSearchEntries } from './repository-project-presence-search'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import { showsProjectRuntimeSetting } from './runtime/project-runtime-setting-visibility'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../shared/execution-host/execution-host'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -32,7 +35,8 @@ function getRepositorySearchParts(
   const isFolder = isFolderRepo(repo)
   const isLocalWindowsProject =
     options.isLocalWindowsProject ??
-    showsProjectRuntimeSetting(repo, Boolean(options.windowsRuntimeSupported))
+    (Boolean(options.windowsRuntimeSupported) &&
+      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
 
   const jira = {
     title: t('components.RepositoryJiraProjectSection.title', 'Default Jira project'),
@@ -163,40 +167,44 @@ function getRepositorySearchParts(
           ]
         }
       : undefined
-  const projectRuntime = !isLocalWindowsProject
-    ? undefined
-    : {
-        title: t('auto.components.settings.repository.search.7a89e2dc09', 'Project runtime'),
-        description: t(
-          'auto.components.settings.repository.search.projectRuntimeDescription',
-          'Choose whether this project runs on Windows or WSL.'
-        ),
-        keywords: [
-          repo.displayName,
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.runtime',
-            'runtime'
+  const projectRuntime =
+    isFolder || !isLocalWindowsProject
+      ? undefined
+      : {
+          title: t('auto.components.settings.repository.search.7a89e2dc09', 'Project runtime'),
+          description: t(
+            'auto.components.settings.repository.search.projectRuntimeDescription',
+            'Choose whether this project runs on Windows or WSL.'
           ),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.execution',
-            'execution'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.windowsHost',
-            'windows host'
-          ),
-          ...translateSearchKeyword('auto.components.settings.repository.search.wsl', 'wsl'),
-          ...translateSearchKeyword('auto.components.settings.repository.search.distro', 'distro'),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.agentRuntime',
-            'agent runtime'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.skillRuntime',
-            'skill runtime'
-          )
-        ]
-      }
+          keywords: [
+            repo.displayName,
+            ...translateSearchKeyword(
+              'auto.components.settings.repository.search.runtime',
+              'runtime'
+            ),
+            ...translateSearchKeyword(
+              'auto.components.settings.repository.search.execution',
+              'execution'
+            ),
+            ...translateSearchKeyword(
+              'auto.components.settings.repository.search.windowsHost',
+              'windows host'
+            ),
+            ...translateSearchKeyword('auto.components.settings.repository.search.wsl', 'wsl'),
+            ...translateSearchKeyword(
+              'auto.components.settings.repository.search.distro',
+              'distro'
+            ),
+            ...translateSearchKeyword(
+              'auto.components.settings.repository.search.agentRuntime',
+              'agent runtime'
+            ),
+            ...translateSearchKeyword(
+              'auto.components.settings.repository.search.skillRuntime',
+              'skill runtime'
+            )
+          ]
+        }
   const { removeProject, sidebarVisibility } = getRepositoryPresenceSearchEntries(repo, t)
   return {
     agentTrust: getRepositoryAgentTrustSearchEntry(),

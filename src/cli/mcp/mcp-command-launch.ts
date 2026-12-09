@@ -11,7 +11,6 @@ import {
   resolveCliCommand,
   withCliRuntimeOnPath
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
 import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
 
 export type McpCommandLaunchInput = {
@@ -89,27 +88,19 @@ export function prepareMcpCommandLaunch(
     platform?: NodeJS.Platform
     baseEnv?: NodeJS.ProcessEnv
     homeDir?: string
-    /** Keep the sealed session's `ORCA_USER_DATA_PATH` when running inside a structured session. */
-    preserveUserDataPath?: boolean
   } = {}
 ): { program: string; args: string[]; env: NodeJS.ProcessEnv } {
   const platform = options.platform ?? process.platform
   const baseEnv = options.baseEnv ?? process.env
   const homeDir = options.homeDir ?? homedir()
-  const keepUserDataPath =
-    options.preserveUserDataPath === true &&
-    (readEnvValue(baseEnv, ORCA_STRUCTURED_SESSION_ENV, platform)?.length ?? 0) > 0
   const cleaned: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(baseEnv)) {
-    const normalized = platform === 'win32' ? key.toLowerCase() : key
-    const isUserDataPath =
-      platform === 'win32' ? normalized === 'orca_user_data_path' : key === 'ORCA_USER_DATA_PATH'
     const isLauncher =
       platform === 'win32'
-        ? LAUNCHER_ENV_LOWER.has(normalized) ||
-          normalized.startsWith(STDIO_TARGET_CHUNK_PREFIX_LOWER)
+        ? LAUNCHER_ENV_LOWER.has(key.toLowerCase()) ||
+          key.toLowerCase().startsWith(STDIO_TARGET_CHUNK_PREFIX_LOWER)
         : LAUNCHER_ENV.has(key) || key.startsWith(STDIO_TARGET_CHUNK_PREFIX)
-    if (!isLauncher || (keepUserDataPath && isUserDataPath)) {
+    if (!isLauncher) {
       cleaned[key] = value
     }
   }
@@ -160,13 +151,11 @@ export function prepareMcpCommandLaunch(
 export async function runMcpCommandBridge(
   connection: McpCommandLaunchInput,
   cwd: string,
-  options: { normalizeArrayItems?: boolean; preserveUserDataPath?: boolean } = {}
+  options: { normalizeArrayItems?: boolean } = {}
 ): Promise<number> {
   let launch: ReturnType<typeof prepareMcpCommandLaunch>
   try {
-    launch = prepareMcpCommandLaunch(connection, cwd, {
-      preserveUserDataPath: options.preserveUserDataPath
-    })
+    launch = prepareMcpCommandLaunch(connection, cwd)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     process.stderr.write(`orca mcp connect: couldn't start ${connection.command}: ${message}\n`)

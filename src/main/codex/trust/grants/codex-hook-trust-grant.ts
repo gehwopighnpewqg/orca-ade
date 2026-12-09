@@ -32,7 +32,7 @@ import {
   type CodexManagedTrustGrantPlan,
   type ExpectedManagedEntry
 } from './codex-managed-trust-grant-plan'
-import { readCodexStateDbBackfillPendingStateOffMain } from '../../history/index/codex-state-db-off-main'
+import { readCodexStateDbBackfillPendingState } from '../../history/index/codex-state-db'
 import {
   clearCodexTrustGrantCooldown,
   countCodexTrustGrantCooldowns,
@@ -94,11 +94,7 @@ function fallback(
     ...(errorClass !== undefined ? { errorClass } : {}),
     ...(verifyClass !== undefined ? { verifyClass } : {})
   })
-  return {
-    lane: 'fallback',
-    reason,
-    ...(errorClass !== undefined ? { errorClass } : {})
-  }
+  return { lane: 'fallback', reason, ...(errorClass !== undefined ? { errorClass } : {}) }
 }
 
 type GrantAttempt = {
@@ -246,10 +242,7 @@ export async function grantManagedCodexHookTrust(
       diagnostics.ledgerHits += 1
       return { lane: 'rpc', entries: ledgerEntries }
     }
-    // Off main: the runtime home is a WSL UNC path, and a stopped distro answers unreadable unread.
-    if (
-      (await readCodexStateDbBackfillPendingStateOffMain(plan.runtimeHomePath)) !== 'not-pending'
-    ) {
+    if (readCodexStateDbBackfillPendingState(plan.runtimeHomePath) !== 'not-pending') {
       // Avoid refreshing abandoned backfill leases; unreadable indexes may also be mid-backfill.
       return fallback(plan, 'retry-cached')
     }

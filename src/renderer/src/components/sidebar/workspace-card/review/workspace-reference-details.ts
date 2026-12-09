@@ -14,7 +14,6 @@ import {
   getWorkspaceAttachmentUrlScope
 } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { getProvenWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
 import { getWorkspaceAttachmentSourceContext } from './workspace-attachment-source-result'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -118,18 +117,13 @@ export function matchWorkspaceReferenceReview(
   item: WorkspaceAttachment,
   review: WorktreeCardPrDisplay | null | undefined
 ): boolean {
-  if (
-    item.type === 'issue' ||
-    !review?.url ||
-    item.provider !== review.provider ||
-    item.number !== review.number
-  ) {
-    return false
-  }
-  const identity = getProvenWorkspaceReferenceIdentity(item)
-  return identity !== undefined
-    ? identity === getProvenWorkspaceReferenceIdentity({ ...item, url: review.url })
-    : matchesWorkspaceReferenceUrl(item, review.url)
+  return Boolean(
+    item.type !== 'issue' &&
+    review?.url &&
+    item.provider === review.provider &&
+    item.number === review.number &&
+    matchesWorkspaceReferenceUrl(item, review.url)
+  )
 }
 
 export function workspaceReferenceReview(

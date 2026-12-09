@@ -1,38 +1,61 @@
 import { getChangedRanges, getExtensionField } from '@tiptap/core'
-import { CodeBlock, type CodeBlockOptions } from '@tiptap/extension-code-block'
+import { CodeBlock } from '@tiptap/extension-code-block'
+import CodeBlockLowlight, {
+  type CodeBlockLowlightOptions
+} from '@tiptap/extension-code-block-lowlight'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import type { createLowlight } from 'lowlight'
 import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
-import { highlightMarkdownCodeSpans } from '@/lib/markdown/markdown-code-highlight'
 
-type RichMarkdownCodeBlockOptions = CodeBlockOptions & {
-  defaultLanguage: string | null | undefined
-}
-
+type Lowlight = ReturnType<typeof createLowlight>
+type HighlightNode = ReturnType<Lowlight['highlight']>['children'][number]
 type CodeBlockAt = { node: ProseMirrorNode; pos: number }
 type DocumentRange = { from: number; to: number }
+type HighlightSpan = { text: string; classes: string[] }
+
+function parseHighlightNodes(nodes: HighlightNode[], classes: string[] = []): HighlightSpan[] {
+  return nodes.flatMap((node) => {
+    if (node.type === 'text') {
+      return [{ text: node.value, classes }]
+    }
+    if (node.type !== 'element') {
+      return []
+    }
+
+    const className = node.properties.className
+    const ownClasses = Array.isArray(className)
+      ? className.map(String)
+      : typeof className === 'string'
+        ? [className]
+        : []
+    return parseHighlightNodes(node.children, [...classes, ...ownClasses])
+  })
+}
 
 function highlightBlock(
   block: CodeBlockAt,
+  lowlight: Lowlight,
+  languages: ReadonlySet<string>,
   defaultLanguage: string | null | undefined
 ): Decoration[] {
   const language = (block.node.attrs.language as string | null | undefined) || defaultLanguage
-  // Why: unlabeled and carousel fences stay plain, matching preview.
+  // Why: unlabeled and carousel fences stay plain, matching preview and avoiding highlightAuto cost.
   if (!language || isMarkdownCarouselLanguage(language)) {
     return []
   }
-  const spans = highlightMarkdownCodeSpans(language, block.node.textContent)
-  if (!spans) {
-    return []
-  }
+  const highlighted =
+    languages.has(language) || lowlight.registered(language)
+      ? lowlight.highlight(language, block.node.textContent)
+      : lowlight.highlightAuto(block.node.textContent)
   const decorations: Decoration[] = []
   let from = block.pos + 1
 
-  for (const span of spans) {
+  for (const span of parseHighlightNodes(highlighted.children)) {
     const to = from + span.text.length
-    if (span.style) {
-      decorations.push(Decoration.inline(from, to, { class: 'orca-hl', style: span.style }))
+    if (span.classes.length > 0) {
+      decorations.push(Decoration.inline(from, to, { class: span.classes.join(' ') }))
     }
     from = to
   }
@@ -65,37 +88,49 @@ function findCodeBlocksNearRanges(
       const node = $position.node(depth)
       if (node.type.name === name) {
         blocks.set($position.before(depth), node)
+        break
       }
+    }
+    if ($position.nodeBefore?.type.name === name) {
+      blocks.set($position.pos - $position.nodeBefore.nodeSize, $position.nodeBefore)
+    }
+    if ($position.nodeAfter?.type.name === name) {
+      blocks.set($position.pos, $position.nodeAfter)
     }
   }
 
   for (const range of ranges) {
     const from = Math.max(0, Math.min(doc.content.size, range.from))
     const to = Math.max(from, Math.min(doc.content.size, range.to))
+    if (from < to) {
+      doc.nodesBetween(from, to, (node, pos) => {
+        if (node.type.name === name) {
+          blocks.set(pos, node)
+          return false
+        }
+        return true
+      })
+    }
     addResolvedBlocks(from)
     if (to !== from) {
       addResolvedBlocks(to)
     }
-    doc.nodesBetween(from, to, (node, pos) => {
-      if (node.type.name === name) {
-        blocks.set(pos, node)
-        return false
-      }
-      return true
-    })
   }
-
-  return Array.from(blocks, ([pos, node]) => ({ pos, node }))
+  return [...blocks].map(([pos, node]) => ({ node, pos }))
 }
 
 function createDecorations(
   doc: ProseMirrorNode,
   name: string,
+  lowlight: Lowlight,
+  languages: ReadonlySet<string>,
   defaultLanguage: string | null | undefined
 ): DecorationSet {
   return DecorationSet.create(
     doc,
-    findAllCodeBlocks(doc, name).flatMap((block) => highlightBlock(block, defaultLanguage))
+    findAllCodeBlocks(doc, name).flatMap((block) =>
+      highlightBlock(block, lowlight, languages, defaultLanguage)
+    )
   )
 }
 
@@ -103,62 +138,70 @@ function updateDecorations(
   transaction: Transaction,
   decorationSet: DecorationSet,
   name: string,
+  lowlight: Lowlight,
+  languages: ReadonlySet<string>,
   defaultLanguage: string | null | undefined
 ): DecorationSet {
   if (!transaction.docChanged) {
     return decorationSet
   }
 
-  const changedRanges = getChangedRanges(transaction)
-  if (changedRanges.length === 0) {
-    return createDecorations(transaction.doc, name, defaultLanguage)
+  const changes = getChangedRanges(transaction)
+  if (changes.length === 0) {
+    // Why: attribute-only steps can change a code language without exposing a mapped range.
+    return createDecorations(transaction.doc, name, lowlight, languages, defaultLanguage)
   }
 
   const oldBlocks = findCodeBlocksNearRanges(
     transaction.before,
     name,
-    changedRanges.map((range) => range.oldRange)
+    changes.map((change) => change.oldRange)
   )
+  const staleDecorations = new Set<Decoration>()
+  for (const block of oldBlocks) {
+    for (const decoration of decorationSet.find(block.pos, block.pos + block.node.nodeSize)) {
+      staleDecorations.add(decoration)
+    }
+  }
+  const unchanged =
+    staleDecorations.size > 0 ? decorationSet.remove([...staleDecorations]) : decorationSet
+  // Why: mapped decorations stay valid outside code blocks touched by the transaction.
+  const next = unchanged.map(transaction.mapping, transaction.doc)
+
   const newBlocks = findCodeBlocksNearRanges(
     transaction.doc,
     name,
-    changedRanges.map((range) => range.newRange)
+    changes.map((change) => change.newRange)
   )
-  if (oldBlocks.length === 0 && newBlocks.length === 0) {
-    return decorationSet.map(transaction.mapping, transaction.doc)
-  }
-
-  const mapped = decorationSet.map(transaction.mapping, transaction.doc)
-  const staleDecorations = newBlocks.flatMap((block) =>
-    mapped.find(block.pos, block.pos + block.node.nodeSize)
-  )
-  const cleaned = staleDecorations.length > 0 ? mapped.remove(staleDecorations) : mapped
-
-  return cleaned.add(
+  return next.add(
     transaction.doc,
-    newBlocks.flatMap((block) => highlightBlock(block, defaultLanguage))
+    newBlocks.flatMap((block) => highlightBlock(block, lowlight, languages, defaultLanguage))
   )
 }
 
-function createRichMarkdownHighlightPlugin({
+function createRichMarkdownLowlightPlugin({
   name,
+  lowlight,
   defaultLanguage
 }: {
   name: string
+  lowlight: Lowlight
   defaultLanguage: string | null | undefined
 }): Plugin<DecorationSet> {
-  const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
-  return new Plugin<DecorationSet>({
+  const languages = new Set(lowlight.listLanguages())
+  const key = new PluginKey<DecorationSet>('richMarkdownLowlight')
+  const plugin = new Plugin<DecorationSet>({
     key,
     state: {
-      init: (_, { doc }) => createDecorations(doc, name, defaultLanguage),
+      init: (_, { doc }) => createDecorations(doc, name, lowlight, languages, defaultLanguage),
       apply: (transaction, decorationSet) =>
-        updateDecorations(transaction, decorationSet, name, defaultLanguage)
+        updateDecorations(transaction, decorationSet, name, lowlight, languages, defaultLanguage)
     },
     props: {
       decorations: (state) => key.getState(state)
     }
   })
+  return plugin
 }
 
 // CommonMark lets a fence sit up to three spaces in, e.g. a list item's 4-space fence; Tiptap's parser drops those.
@@ -179,6 +222,8 @@ function normalizeIndentedFenceToken<T extends { raw?: string; text?: string }>(
   return { ...token, raw, text: token.text.replace(lineIndent, '') }
 }
 
+// Code lines that could read as a closing fence: a fence run followed only by fence characters and trailing
+// spaces or tabs. Accepting both is deliberate: it is the union of marked's and CommonMark's closing-fence rules.
 const BACKTICK_CLOSER_LINE = /^ {0,3}(`{3,})(?!`)[`~]*[ \t]*$/gm
 const TILDE_CLOSER_LINE = /^ {0,3}(~{3,})(?!~)[`~]*[ \t]*$/gm
 
@@ -193,7 +238,7 @@ function chooseFence(text: string, language: string, minLength: number): string 
   return fenceChar.repeat(length)
 }
 
-export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBlockOptions>({
+export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
   parseMarkdown(token, helpers) {
     return CodeBlock.config.parseMarkdown?.(normalizeIndentedFenceToken(token), helpers) ?? []
   },
@@ -204,10 +249,7 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBl
     return [`${fence}${language}`, text, fence].join('\n')
   },
   addOptions() {
-    return {
-      ...CodeBlock.options,
-      defaultLanguage: null
-    }
+    return { ...CodeBlockLowlight.options }
   },
   addKeyboardShortcuts() {
     // Why: Tiptap's Mod-Alt-c conflicts with Orca keybindings (editor.copyContext, fileExplorer.copyPath) and AltGr+C.
@@ -225,8 +267,9 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBl
     >(CodeBlock, 'addProseMirrorPlugins', this)
     return [
       ...(basePlugins?.() ?? []),
-      createRichMarkdownHighlightPlugin({
+      createRichMarkdownLowlightPlugin({
         name: this.name,
+        lowlight: this.options.lowlight as Lowlight,
         defaultLanguage: this.options.defaultLanguage
       })
     ]

@@ -16,11 +16,6 @@ export function kiroV3TranscriptPathForManifest(filePath: string): string {
     : ''
 }
 
-/** Legacy Grok rows are sessions/<group>/<id>/summary.json; agent-host rows are their own .jsonl. */
-export function isGrokLegacySummaryPath(filePath: string): boolean {
-  return getRuntimePathBasename(filePath) === 'summary.json'
-}
-
 export function grokTranscriptPathForMetadata(filePath: string): string {
   return replaceSessionFileName(filePath, 'chat_history.jsonl')
 }
@@ -61,9 +56,9 @@ const logFileResolvers = {
   opencode2: () => null,
   zcode: () => null,
   grok: (filePath) =>
-    isGrokLegacySummaryPath(filePath)
+    getRuntimePathBasename(filePath) === 'summary.json'
       ? grokTranscriptPathForMetadata(filePath)
-      : jsonlLog(filePath),
+      : null,
   openclaw: jsonlLog,
   devin: jsonLog,
   droid: jsonlLog,

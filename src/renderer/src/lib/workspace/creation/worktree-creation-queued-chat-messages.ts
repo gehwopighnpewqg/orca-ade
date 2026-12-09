@@ -252,12 +252,8 @@ async function sendWhenSlotFree(
       // Files dropped before the chat existed upload to its host first.
       ...(runtimeEnvironmentId
         ? {
-            prepareAttachments: (message, _isCurrent, controls) =>
-              input.files.prepare(
-                message,
-                { sessionId: chat.sessionId, runtimeEnvironmentId },
-                controls
-              )
+            prepareAttachments: (message) =>
+              input.files.prepare(message, { sessionId: chat.sessionId, runtimeEnvironmentId })
           }
         : {})
     })

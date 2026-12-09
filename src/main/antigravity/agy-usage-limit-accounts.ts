@@ -4,7 +4,6 @@
 import { resolveAntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { UsageLimitAccountLabel } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-types'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import {
   agyDirectLoginBootId,
@@ -27,10 +26,6 @@ export const ANTIGRAVITY_AUTH_ACCOUNT_IDS = {
 
 const BUSINESS_PREFIX = `${ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthBusiness}:`
 const DIRECT_BOOT_MARKER = ':boot:'
-const GEMINI_ENTERPRISE: UsageLimitAccountLabel = {
-  label: 'Gemini Enterprise',
-  method: 'oauth-business'
-}
 
 type DirectBase =
   | typeof ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal
@@ -125,27 +120,24 @@ export function antigravityBillingAccountId(
 }
 
 /** Label for a billing/auth identity when a chat moves onto an account still out of quota. */
-export function antigravityBillingAccountLabel(
-  accountId: string
-): UsageLimitAccountLabel | undefined {
+export function antigravityBillingAccountLabel(accountId: string): string | undefined {
   if (accountId === ANTIGRAVITY_AUTH_ACCOUNT_IDS.geminiApiKey) {
-    return { label: 'Gemini API key', method: 'gemini-api-key' }
+    return 'Gemini API key'
   }
   if (accountId === ANTIGRAVITY_AUTH_ACCOUNT_IDS.agentPlatform) {
-    return { label: 'Google Agent Platform', method: 'agent-platform' }
+    return 'Google Agent Platform'
   }
   const direct = parseDirectLoginAccountId(accountId)
   if (direct?.base === ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal) {
-    return { label: 'Google account', method: 'oauth-personal' }
+    return 'Google account'
   }
   if (direct?.base === ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthBusiness) {
-    return GEMINI_ENTERPRISE
+    return 'Gemini Enterprise'
   }
-  const business = accountId.startsWith(BUSINESS_PREFIX)
-  const label = AGY_HOST_SELECTION.label(
-    business ? accountId.slice(BUSINESS_PREFIX.length) : accountId
-  )
-  return label !== null ? { label } : business ? GEMINI_ENTERPRISE : undefined
+  if (accountId.startsWith(BUSINESS_PREFIX)) {
+    return AGY_HOST_SELECTION.label(accountId.slice(BUSINESS_PREFIX.length)) ?? 'Gemini Enterprise'
+  }
+  return AGY_HOST_SELECTION.label(accountId) ?? undefined
 }
 
 function authWitness(savedChatAuth: unknown): string {
@@ -216,7 +208,7 @@ export function agyUsageLimitAccounts(
       (savedChatAuthOverridesAgyHost(readChatAuth()) || agyDirectLoginRevision() > 0)
         ? ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal
         : undefined,
-    accountLabel: (provider: string, accountId: string): UsageLimitAccountLabel | undefined =>
+    accountLabel: (provider: string, accountId: string): string | undefined =>
       provider === 'antigravity' ? antigravityBillingAccountLabel(accountId) : undefined,
     setUsageLimitedProviders: (providers: ReadonlySet<string>): void => {
       hasLimitedAntigravity = providers.has('antigravity')

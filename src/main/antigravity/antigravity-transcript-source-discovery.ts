@@ -1,6 +1,5 @@
 // Discovers and validates agy transcript sources (monolithic and chunked) with hard bounds.
 
-import type { BigIntStats } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
@@ -42,7 +41,7 @@ export type FindAntigravityTranscriptResult =
 async function statWithSignal(filePath: string, signal: AbortSignal) {
   signal.throwIfAborted()
   return waitForPromiseWithSignal(
-    stat(filePath, { bigint: true }).catch(() => null),
+    stat(filePath).catch(() => null),
     signal
   )
 }
@@ -74,12 +73,6 @@ async function listChunkNames(
   return names.sort(compareAntigravityChunkFileNames)
 }
 
-export function formatAntigravityFileStamp(
-  info: Pick<BigIntStats, 'size' | 'mtimeNs' | 'ctimeNs' | 'ino'>
-): string {
-  return `${info.size}:${info.mtimeNs}:${info.ctimeNs}:${info.ino}`
-}
-
 async function computeFilesStamp(
   files: readonly string[],
   signal: AbortSignal
@@ -90,7 +83,7 @@ async function computeFilesStamp(
     if (!info?.isFile()) {
       return null
     }
-    parts.push(formatAntigravityFileStamp(info))
+    parts.push(`${info.size}:${info.mtimeMs}:${info.ctimeMs}:${info.ino}`)
   }
   return parts.join('|')
 }

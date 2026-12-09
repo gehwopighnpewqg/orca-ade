@@ -11,17 +11,14 @@ export async function structuredAgentSessionSendOpeningTurnInJournal(
   return (await readWork({ kind: 'opening-send', fence })).opening
 }
 
-/** Oldest pending send, unless an earlier send still opens its turn and the agent would not take
- *  this one with it; settlement wakes delivery. */
+/** Oldest pending send, unless an earlier send still opens its turn; settlement wakes delivery. */
 export async function structuredAgentSessionNextHandover(
   session: { journal: SqlAgentSessionJournal },
   fence: number,
   readWork: JournalWorkReader,
-  work?: StructuredAgentSessionObservedWork | null,
-  takesBeforeOpening = false
+  work?: StructuredAgentSessionObservedWork | null
 ) {
-  return !takesBeforeOpening &&
-    (await structuredAgentSessionSendOpeningTurnInJournal(readWork, fence))
+  return (await structuredAgentSessionSendOpeningTurnInJournal(readWork, fence))
     ? undefined
     : selectableStructuredSubmission(session.journal, work ?? null)
 }

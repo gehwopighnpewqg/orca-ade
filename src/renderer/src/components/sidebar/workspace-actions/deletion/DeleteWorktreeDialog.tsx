@@ -113,15 +113,10 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   )
   const deleteStateByWorktreeId = useAppStore((s) => s.deleteStateByWorktreeId)
   const lineageDelete = useMemo(
-    (): ReturnType<typeof getWorkspaceDeleteLineage> =>
+    () =>
       !isBatchDelete && worktree
         ? getWorkspaceDeleteLineage(worktree, allWorktrees, worktreeLineageById)
-        : {
-            descendants: [],
-            directChildren: [],
-            deleteAllTargets: [],
-            lineageParentIdentityByIdentity: new Map()
-          },
+        : { descendants: [], directChildren: [], deleteAllTargets: [] },
     [allWorktrees, isBatchDelete, worktree, worktreeLineageById]
   )
   // Git cannot remove the original clone with worktree remove; block it before the force-delete dead end.
@@ -294,7 +289,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     runLineageDeleteAll({
       deleteAllTargetCount: lineageDelete.deleteAllTargets.length,
       lineageDeleteIdentities,
-      lineageParentIdentityByIdentity: lineageDelete.lineageParentIdentityByIdentity,
       resolveConfirmedTargets,
       forceOnConfirm,
       onForceDeleted: handleForceDeletedFromToast,

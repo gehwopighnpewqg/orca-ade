@@ -14,14 +14,13 @@ function assertWindowsProcessTreeCreationTime({ module, platform = process.platf
   if (
     typeof supported === 'number' &&
     (supported & CREATION_TIME_FLAG) !== 0 &&
-    typeof module?.getProcessCreationTime === 'function' &&
-    typeof module?.getSnapshotProcessCreationTime === 'function'
+    typeof module?.getProcessCreationTime === 'function'
   ) {
     return
   }
   throw new Error(
     [
-      '@vscode/windows-process-tree does not report CreationTime support with synchronous identity getters',
+      '@vscode/windows-process-tree does not report CreationTime support with a synchronous identity getter',
       `(supportedProcessDataFlags=${String(supported)}).`,
       'This is an unpatched or older binary, so process identities or synchronous',
       'profile-owner recovery are unavailable.',

@@ -1,5 +1,4 @@
 import { getShortcutPlatform } from '../../keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
 
 export function isNativeChatPromptTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-native-chat-prompt-editor]') !== null
@@ -34,15 +33,13 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function isSelectAllShortcut(
-  event: Pick<KeyboardEvent, 'altKey' | 'code' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>
+  event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>
 ): boolean {
-  if (event.altKey || event.shiftKey) {
+  if (event.key.toLowerCase() !== 'a' || event.altKey || event.shiftKey) {
     return false
   }
   const platform = getShortcutPlatform()
-  const modifier =
-    platform === 'darwin'
-      ? Boolean(event.metaKey) && !event.ctrlKey
-      : Boolean(event.ctrlKey) && !event.metaKey
-  return modifier && keyTokenFromInput(event, platform) === 'A'
+  return platform === 'darwin'
+    ? Boolean(event.metaKey) && !event.ctrlKey
+    : Boolean(event.ctrlKey) && !event.metaKey
 }

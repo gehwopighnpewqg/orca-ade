@@ -9,7 +9,6 @@ import { attachBrowserNetworkRelayTunnel } from './browser-network-relay-tunnel'
 import './browser-network-execution-route'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import { WSL_BROWSER_NETWORK_RELAY_DIR } from '../../../../shared/browser/network/tunnels/wsl-browser-network-relay-contract'
-import { signalWslDistroLaunched } from '../../../wsl/discovery/wsl-distro-launch-signal'
 import type {
   BrowserNetworkExecutionRoute,
   BrowserNetworkExecutionRouteContext
@@ -73,7 +72,6 @@ function launchWslBrowserNetworkRelay(
         stdio: 'pipe',
         env: { ...process.env, WSL_UTF8: '1' }
       })
-      signalWslDistroLaunched(distro)
       return child
     }
   }

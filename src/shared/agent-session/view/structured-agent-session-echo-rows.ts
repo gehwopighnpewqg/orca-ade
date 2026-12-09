@@ -38,13 +38,9 @@ export function structuredAgentSessionEchoRows(
             : 'unknown',
         timestamp: entry.queuedAt,
         blocks: entry.body.blocks,
-        // Unacknowledged sending echoes follow all committed journal rows; only settled/unconfirmed echoes anchor at afterSequence.
-        ...(entry.afterSequence !== undefined && entry.phase !== 'sending'
+        ...(entry.afterSequence !== undefined
           ? {
-              journalPosition: {
-                sequence: entry.recordedCursor?.sequence ?? entry.afterSequence + 0.5,
-                index: entry.queuedAt ?? 0
-              }
+              journalPosition: { sequence: entry.afterSequence + 0.5, index: entry.queuedAt ?? 0 }
             }
           : {}),
         ...(entry.sentWhileStopping ? { sentWhileStopping: true as const } : {}),

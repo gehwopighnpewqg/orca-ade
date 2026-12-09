@@ -5,14 +5,12 @@ import type { BotItem, BotItemEvent } from './bot-items'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
-/** `viewer`: the bot as this computer has it; a teammate's copy says who is looking (`shareViewer`).
- *  `viewerAccountId`: the signed-in account on this computer, for non-share paired hosts. */
+/** `viewer`: the bot as this computer has it; a teammate's copy says who is looking (`shareViewer`). */
 export function botItemActorName(
   event: BotItemEvent,
   item: BotItem,
   t: Translate,
-  viewer?: Pick<Bot, 'shareViewer'>,
-  viewerAccountId?: string | null
+  viewer?: Pick<Bot, 'shareViewer'>
 ): string {
   const you = t('bots.items.activity.you', 'You')
   switch (event.actor.kind) {
@@ -20,8 +18,7 @@ export function botItemActorName(
       const { person } = event.actor
       const looking = viewer?.shareViewer
       if (person) {
-        const selfAccountId = looking?.accountId ?? viewerAccountId
-        return selfAccountId && person.accountId === selfAccountId ? you : person.name
+        return person.accountId === looking?.accountId ? you : person.name
       }
       return looking ? (looking.ownerName ?? t('bots.items.filter.owner', 'Owner')) : you
     }

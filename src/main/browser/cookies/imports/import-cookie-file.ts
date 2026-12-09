@@ -1,3 +1,4 @@
+import { EXTERNAL_BROWSER_IMPORT_DISABLED, externalBrowserImportAllowed } from '../../import/ade-browser-import-policy'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { readFile } from 'node:fs/promises'
@@ -13,6 +14,9 @@ export async function importCookiesFromFile(
   filePath: string,
   targetPartition: string
 ): Promise<BrowserCookieImportResult> {
+  if (!externalBrowserImportAllowed()) {
+    return { ok: false, reason: EXTERNAL_BROWSER_IMPORT_DISABLED }
+  }
   let rawContent: string
   try {
     rawContent = await readFile(filePath, 'utf-8')

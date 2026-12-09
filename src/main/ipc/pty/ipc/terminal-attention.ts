@@ -17,13 +17,9 @@ export function installPtyTerminalAttentionIpcHandler(deps: {
     'pty:getTerminalAttention',
     (event, ids: unknown): Record<string, RuntimeTerminalAttention> => {
       const { runtime } = deps
-      const trustedMainWindow =
-        deps.mainWindow !== undefined
-          ? isMainWindowPtyIpcEvent(event, deps.mainWindow)
-          : 'trustedMainWindow' in event && event.trustedMainWindow === true
       if (
         !runtime ||
-        !trustedMainWindow ||
+        !isMainWindowPtyIpcEvent(event, deps.mainWindow) ||
         !Array.isArray(ids) ||
         ids.length > MAX_ATTENTION_PTY_IDS
       ) {

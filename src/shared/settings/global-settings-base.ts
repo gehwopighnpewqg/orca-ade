@@ -49,11 +49,7 @@ import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 import type { AutomaticAccountSwitchSettings } from './host-owned-settings'
 import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
-import type {
-  WslBridgeRemovalNoticeSetting,
-  WslDriveLegacyGitSetting
-} from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
-import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
+import type { WslDriveLegacyGitSetting } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
@@ -115,9 +111,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ChatDeleteSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
-  WslDriveLegacyGitSetting &
-  WslDriveRuntimeAskSetting &
-  WslBridgeRemovalNoticeSetting & {
+  WslDriveLegacyGitSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder

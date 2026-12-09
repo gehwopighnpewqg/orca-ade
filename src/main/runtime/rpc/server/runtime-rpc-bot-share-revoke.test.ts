@@ -167,6 +167,7 @@ describe('revoking a teammate’s share devices', () => {
       reachedAccounts: vi.fn(),
       isOwnerDevice: vi.fn(),
       teammateOfDevice: vi.fn(() => null),
+      syncBotShareDeviceNames: vi.fn(),
       revokeBotShareDevices: vi.fn(async () => {
         throw new Error('disk full')
       })

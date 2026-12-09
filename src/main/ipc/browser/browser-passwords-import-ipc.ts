@@ -1,3 +1,4 @@
+import { EXTERNAL_BROWSER_IMPORT_DISABLED, externalBrowserImportAllowed } from '../../browser/import/ade-browser-import-policy'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { readFile, stat } from 'node:fs/promises'
@@ -17,6 +18,9 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
   handleBrowserPasswordsChannel(
     'browserPasswords:importCsv',
     async (event, raw): Promise<BrowserPasswordImportResult> => {
+      if (!externalBrowserImportAllowed()) {
+        return { ok: false, reason: 'unavailable', message: EXTERNAL_BROWSER_IMPORT_DISABLED }
+      }
       const request = readBrowserPasswordsVaultRequest(event, raw)
       if (!request) {
         return { ok: false, reason: 'unavailable' }
@@ -67,6 +71,9 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
   handleBrowserPasswordsChannel(
     'browserPasswords:importFromBrowser',
     async (event, raw): Promise<BrowserPasswordImportResult> => {
+      if (!externalBrowserImportAllowed()) {
+        return { ok: false, reason: 'unavailable', message: EXTERNAL_BROWSER_IMPORT_DISABLED }
+      }
       const request = readBrowserPasswordsVaultRequest(event, raw)
       const source = request
         ? CHROMIUM_BROWSERS.find((browser) => browser.family === request.args.browserFamily)

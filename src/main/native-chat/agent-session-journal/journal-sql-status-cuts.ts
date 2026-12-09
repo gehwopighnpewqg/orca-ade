@@ -42,14 +42,13 @@ function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem[
 }
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
-export function latestRequestBoundary(
+function latestCutTurn(
   state: JournalSqlStatusContext,
   floor: number,
   budget?: JournalCutRowBudget
 ):
-  | { kind: 'user'; candidate: JournalStatusItem }
   | {
-      kind: 'turn'
+      kind: 'found'
       item: JournalStatusItem['item']
       position: JournalStatusItem['position']
       lifecycle: NonNullable<ReturnType<typeof readAgentJournalTurn>>
@@ -87,11 +86,11 @@ export function latestRequestBoundary(
   }
   const { item, position } = hit.candidate
   if (item.body.kind === 'message' && item.body.role === 'user') {
-    return { kind: 'user', candidate: hit.candidate }
+    return { kind: 'none' }
   }
   const lifecycle = readAgentJournalTurn(item.body)!
   return {
-    kind: 'turn',
+    kind: 'found',
     item,
     position,
     lifecycle,
@@ -100,19 +99,6 @@ export function latestRequestBoundary(
       outcome: readAgentJournalTurnOutcome(lifecycle)
     })
   }
-}
-
-function latestCutTurn(
-  state: JournalSqlStatusContext,
-  floor: number,
-  budget?: JournalCutRowBudget
-) {
-  const latest = latestRequestBoundary(state, floor, budget)
-  return latest.kind === 'user'
-    ? ({ kind: 'none' } as const)
-    : latest.kind === 'turn'
-      ? { ...latest, kind: 'found' as const }
-      : latest
 }
 
 function usageLimitCutForTurn(
@@ -148,23 +134,12 @@ function usageLimitCutForTurn(
   }
 }
 
-export type LatestRequestBoundary = ReturnType<typeof latestRequestBoundary>
-
-export function usageLimitCutForBoundary(
-  state: JournalSqlStatusContext,
-  latest: LatestRequestBoundary,
-  floor = 0
-): HostUsageLimitCut | null {
-  return latest.kind === 'turn'
-    ? usageLimitCutForTurn(state, { ...latest, kind: 'found' }, floor).cut
-    : null
-}
-
 export function readJournalSqlUsageLimitCut(
   state: JournalSqlStatusContext,
   floor = 0
 ): HostUsageLimitCut | null {
-  return usageLimitCutForBoundary(state, latestRequestBoundary(state, floor), floor)
+  const latest = latestCutTurn(state, floor)
+  return latest.kind === 'found' ? usageLimitCutForTurn(state, latest, floor).cut : null
 }
 
 /** Bounded variant for background cleanup: caps scanned rows across latest-turn and continuation-chain walks. */
@@ -181,7 +156,7 @@ export function readJournalSqlUsageLimitCutBounded(
 }
 
 /** Follow only the automatic opener joins; unrelated requests end the chain. */
-export function readUsageLimitChain(
+function readUsageLimitChain(
   state: JournalSqlStatusContext,
   turnItemId: string,
   initialPosition: JournalStatusItem['position'],

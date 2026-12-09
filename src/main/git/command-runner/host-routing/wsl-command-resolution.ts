@@ -12,7 +12,6 @@ import {
 } from '../../../../shared/shell/wsl/wsl-login-shell-command'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../../shared/git/commands/git-output-locale'
-import { withWindowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import type { WslGitReadEnvironment } from './wsl-git-read-environment'
 import {
   createWslProcessGroupTermination,
@@ -169,7 +168,7 @@ export function resolveCommand(
     return {
       binary: resolveWindowsPathExecutable(command, options.env),
       command,
-      args: command === 'git' ? withWindowsLongPathGitArgs(args) : args,
+      args,
       cwd,
       wsl: null,
       wslMode: null

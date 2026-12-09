@@ -1,11 +1,9 @@
-import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionFailureFact,
-  type AgentSessionAgentSwitchFailureCause
+  providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -26,29 +24,9 @@ import {
 } from './structured-agent-session-provider-switch-commit'
 import {
   filterSupportedSwitchOptions,
-  providerDisplayName,
   queuedPickApprovalRefusal,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
-
-class QueuedSwitchFailure extends Error {
-  constructor(readonly causeCode?: AgentSessionAgentSwitchFailureCause) {
-    super(causeCode ?? 'failed')
-  }
-}
-
-function switchLookupFailureCause(error: unknown): AgentSessionAgentSwitchFailureCause | undefined {
-  if (error instanceof QueuedSwitchFailure) {
-    return error.causeCode
-  }
-  const r = isAgentSessionRefusalError(error) ? error.refusal : undefined
-  if (r?.code === 'structured_agent_session_unsupported') {
-    return 'unavailable'
-  }
-  return r?.code === 'agent_session_operation_invalid' && r.details?.reason === 'notSignedIn'
-    ? 'noAccount'
-    : undefined
-}
 
 export async function resolveQueuedStructuredAgentSessionTarget(
   context: ProviderSwitchHostContext,
@@ -60,11 +38,11 @@ export async function resolveQueuedStructuredAgentSessionTarget(
     return null
   }
   if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
-    throw new QueuedSwitchFailure('unavailable')
+    throw new Error(`Could not resolve ${target.agent} for this queued message.`)
   }
   const resolveHome = context.deps.resolveSwitchAccountHome
   if (!resolveHome) {
-    throw new QueuedSwitchFailure('noAccount')
+    throw new Error(`Could not resolve an account for ${target.agent}.`)
   }
   try {
     const mode = queuedPickPermissionMode(
@@ -73,26 +51,24 @@ export async function resolveQueuedStructuredAgentSessionTarget(
       record.permissionMode
     )
     return await resolveHome(target.agent, record, mode)
-  } catch (error) {
-    throw new QueuedSwitchFailure(switchLookupFailureCause(error))
+  } catch {
+    throw new Error(`Could not resolve an account for ${target.agent}.`)
   }
 }
 
 async function failSwitch(
   session: StructuredAgentSessionHostSession,
-  record: AgentSessionRecord,
+  fence: number,
   submission: AgentJournalSubmission,
-  toAgent: StructuredAgentId,
-  cause?: AgentSessionAgentSwitchFailureCause
+  reason: string
 ): Promise<'continue'> {
-  const fence = record.lease.runtimeFence
-  const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
+  const detail = providerDiagnostic(reason, 'person')
   const words = agentSessionFailureWords(
-    agentSessionFailureFact('agentSwitchFailed', {
-      ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
+    agentSessionFailureFact('providerRejected', {
+      ...(detail ? { detail } : {}),
       neverReachedAgent: true
     }),
-    { agentName, surface: 'rejection' }
+    { surface: 'rejection' }
   )
   if (submission.queuedMessageId !== undefined) {
     await session.journal.resolveDispatch({
@@ -119,7 +95,7 @@ async function failSwitch(
 
 type SettledLookup =
   | { state: 'resolved'; accountHome: AgentSessionAccountHome | null }
-  | { state: 'failed'; cause?: AgentSessionAgentSwitchFailureCause }
+  | { state: 'failed'; reason: string }
 
 type SwitchLookup = {
   flightKey: string
@@ -131,11 +107,13 @@ function refusalFor(
   ctx: ProviderSwitchHostContext,
   record: AgentSessionRecord,
   agent: StructuredAgentId
-): AgentSessionAgentSwitchFailureCause | undefined {
-  if (queuedPickApprovalRefusal(agent, record)) {
-    return 'approvals'
-  }
-  return hostSupportsTargetAgent(ctx.deps, record, agent) ? undefined : 'unavailable'
+) {
+  return (
+    queuedPickApprovalRefusal(agent, record) ??
+    (hostSupportsTargetAgent(ctx.deps, record, agent)
+      ? undefined
+      : `Could not resolve ${agent} for this queued message.`)
+  )
 }
 
 export function createHostSwitchHandoverHooks(
@@ -192,7 +170,8 @@ export function createHostSwitchHandoverHooks(
       const flight = resolveQueuedStructuredAgentSessionTarget(ctx, sessionId, target)
         .then(
           (accountHome) => settle({ state: 'resolved', accountHome }),
-          (err: unknown) => settle({ state: 'failed', cause: switchLookupFailureCause(err) })
+          (err: unknown) =>
+            settle({ state: 'failed', reason: err instanceof Error ? err.message : String(err) })
         )
         .finally(() => {
           if (flights.get(flightKey) === flight) {
@@ -237,7 +216,7 @@ export function createHostSwitchHandoverHooks(
         if (lookups.get(sessionId)?.clientMessageId === submission.clientMessageId) {
           lookups.delete(sessionId)
         }
-        return failSwitch(session, record, submission, target.agent, initialRefusal)
+        return failSwitch(session, record.lease.runtimeFence, submission, initialRefusal)
       }
       const mode = queuedPickPermissionMode(
         target.agent,
@@ -258,8 +237,11 @@ export function createHostSwitchHandoverHooks(
       }
       if (existing.state === 'failed' || !existing.accountHome) {
         lookups.delete(sessionId)
-        const cause = existing.state === 'failed' ? existing.cause : 'noAccount'
-        return failSwitch(session, record, submission, target.agent, cause)
+        const msg =
+          existing.state === 'failed'
+            ? existing.reason
+            : `Could not resolve an account for ${target.agent}.`
+        return failSwitch(session, record.lease.runtimeFence, submission, msg)
       }
       if (session.child) {
         await ctx.stopAgent(sessionId, { cause: 'evict', resting: true })
@@ -283,7 +265,7 @@ export function createHostSwitchHandoverHooks(
       const latestRefusal = refusalFor(ctx, latest, target.agent)
       if (latestRefusal) {
         lookups.delete(sessionId)
-        return failSwitch(session, latest, submission, target.agent, latestRefusal)
+        return failSwitch(session, latest.lease.runtimeFence, submission, latestRefusal)
       }
       lookups.delete(sessionId)
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
@@ -298,7 +280,9 @@ export function createHostSwitchHandoverHooks(
       })
       return 'ready'
     },
-    clearSession: (sessionId: string) => void lookups.delete(sessionId),
+    clearSession: (sessionId: string) => {
+      lookups.delete(sessionId)
+    },
     dispose: () => {
       disposed = true
       lookups.clear()

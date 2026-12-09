@@ -4,6 +4,7 @@
  * once while a stale answer is checked in the background.
  */
 import { useEffect, useSyncExternalStore } from 'react'
+import { resolveWslMappedDrivePath } from '../sidebar/project-admission/host-selection/wsl-mapped-drive-path'
 
 const REFRESH_AFTER_MS = 60_000
 const DRIVE_PATH = /^([A-Za-z]):[\\/]/
@@ -28,14 +29,8 @@ export function refreshWslMappedDriveShare(letter: string, now: number = Date.no
     return
   }
   inFlight.add(letter)
-  // Never reads the drive: a render must not boot the distro a stopped drive maps into. A web
-  // client has no drive bridge; its throw lands in the catch.
-  void Promise.resolve()
-    .then(() => window.api.wslDriveProject.mappedDrives([letter]))
-    .then(
-      (answers) => answers.find((answer) => answer.letter.toUpperCase() === letter)?.share ?? null
-    )
-    .catch(() => null)
+  // Main bounds and caches the lookup per drive letter.
+  void resolveWslMappedDrivePath(`${letter}:\\`)
     .then((share) => {
       entries = new Map(entries).set(letter, { share, at: Date.now() })
       listeners.forEach((listener) => listener())

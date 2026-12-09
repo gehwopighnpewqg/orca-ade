@@ -28,8 +28,7 @@ const SETTLE_LIST_TIMEOUT_MS = 3_000
 async function verifySingleRelay(
   chatKey: string,
   relay: KeptProviderRelay,
-  instance: string,
-  requireTreeCloseProof: boolean
+  instance: string
 ): Promise<{
   verdict: ProviderRelayRunLiveness
   relayGone: boolean
@@ -55,15 +54,11 @@ async function verifySingleRelay(
     settleObservation?.()
     return { verdict: 'gone', relayGone: true, treeCloseUnproven: false, exited: true }
   }
-  if (
-    !keptProviderRelayOutstanding(current) &&
-    !keptProviderRelayAttachable(current, relay.reportsOutputEnded, instance) &&
-    (!requireTreeCloseProof || current.treeCloseUnproven !== true)
-  ) {
+  if (!keptProviderRelayOutstanding(current)) {
     return {
       verdict: 'gone',
-      relayGone: current.treeCloseUnproven !== true,
-      treeCloseUnproven: current.treeCloseUnproven === true,
+      relayGone: true,
+      treeCloseUnproven: false,
       exited: current.exit !== null
     }
   }
@@ -85,16 +80,10 @@ async function verifySingleRelay(
 export async function settleEndedKeptProviderRelay(
   chatKey: string,
   relay: KeptProviderRelay,
-  options: {
-    endedSince?: boolean
-    newerRefused?: boolean
-    connected: boolean
-    requireTreeCloseProof?: boolean
-  }
+  options: { endedSince?: boolean; newerRefused?: boolean; connected: boolean }
 ): Promise<null> {
   const { channel, info } = relay
   const endedSince = options.endedSince === true
-  const requireTreeCloseProof = options.requireTreeCloseProof === true
   const endedUnattachable =
     (info.exit !== null &&
       !keptProviderRelayAttachable(info, relay.reportsOutputEnded, relay.daemonInstance)) ||
@@ -115,27 +104,24 @@ export async function settleEndedKeptProviderRelay(
       closed = value
     }
   }
-  const needsVerification =
-    !endedUnattachable || endedSince || (requireTreeCloseProof && info.treeCloseUnproven === true)
+  const needsVerification = !endedUnattachable || info.treeCloseUnproven === true || endedSince
   let verdict: ProviderRelayRunLiveness
   let relayGone = false
   let treeCloseUnproven = info.treeCloseUnproven === true
   let exited = info.exit !== null || endedSince
   let verifiedLive = false
   if (closed !== null) {
-    verdict = closed || (exited && !requireTreeCloseProof) ? 'gone' : 'kept'
+    verdict = closed ? 'gone' : 'kept'
     relayGone = closed
     if (!closed) {
       treeCloseUnproven = true
     }
   } else if (!needsVerification) {
     verdict = 'gone'
-    relayGone = !providerRelayAgentShared(info.agent) && info.treeCloseUnproven !== true
+    relayGone = !providerRelayAgentShared(info.agent)
   } else {
     const single =
-      options.connected && onSameStart()
-        ? await verifySingleRelay(chatKey, relay, instance!, requireTreeCloseProof)
-        : null
+      options.connected && onSameStart() ? await verifySingleRelay(chatKey, relay, instance!) : null
     if (single !== null) {
       verdict = single.verdict
       relayGone = single.relayGone
@@ -143,11 +129,7 @@ export async function settleEndedKeptProviderRelay(
       exited = exited || single.exited
       verifiedLive = verdict === 'kept' && !exited
     } else {
-      verdict = await providerRelayRunGate(
-        chatKey,
-        'unknown',
-        requireTreeCloseProof ? { requireTreeCloseProof: true } : undefined
-      )
+      verdict = await providerRelayRunGate(chatKey, 'unknown')
       const refreshed = keptProviderRelay(chatKey)
       if (verdict === 'kept' && refreshed?.info.relayId === info.relayId) {
         treeCloseUnproven = refreshed.info.treeCloseUnproven === true

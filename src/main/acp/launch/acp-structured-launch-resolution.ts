@@ -43,7 +43,16 @@ import {
   type AcpInstructionsLaunchFields
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
-export { acpProcessEnvironment } from './acp-launch-invocation'
+import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
+
+/** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
+export function acpProcessEnvironment(
+  launch: Pick<AcpStructuredLaunch, 'spec' | 'env' | 'envToDelete'>
+): { env: Record<string, string>; envToDelete: string[] } {
+  return launch.spec.sharedToolProcess
+    ? withoutCallerIdentity(launch.env, launch.envToDelete)
+    : { env: launch.env, envToDelete: launch.envToDelete }
+}
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpInstructionsLaunchFields &
@@ -56,8 +65,6 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     env: Record<string, string>
     envToDelete: string[]
     fullAccess: boolean
-    /** False for read-only/tool-free launches that must not inherit host user overrides. */
-    allowUserOverrides?: boolean
     /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
     toolFree?: { cwd: string }
     /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
@@ -216,7 +223,7 @@ export function acpStructuredLaunchPart(
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
-    const { userArgs, kept, fullAccess, allowUserOverrides } = await resolveAcpLaunchUserOverrides(
+    const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
       invocation,
       basis,
       deps.resolveLaunchArgs,
@@ -286,7 +293,6 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
-        ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...acpInstructionsLaunchFields(instructions),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,

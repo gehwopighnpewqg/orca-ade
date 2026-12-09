@@ -1,4 +1,5 @@
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
+import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import {
   FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE,
   FILE_BYTES_WRITE_CHUNK_BYTES,
@@ -22,8 +23,14 @@ import {
   getRemoteFileArgs,
   withSshMutationExpectation
 } from '../runtime-file-routing'
-import { runtimeSiblingTempPath } from '../runtime-sibling-temp-path'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+
+function saveTempPath(relativePath: string): string {
+  const normalized = normalizeRelativePath(relativePath)
+  const slash = normalized.lastIndexOf('/')
+  const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  return `${normalized.slice(0, slash + 1)}.${normalized.slice(slash + 1)}.orca-save-${nonce}`
+}
 
 /**
  * Replaces a binary file atomically, refused when its bytes no longer hash to the precondition's.
@@ -61,7 +68,7 @@ export async function writeRuntimeFileBytes(
   }
   const { target } = remoteArgs
   const pairing = captureRuntimeEnvironmentRequestRevision(target.environmentId)
-  const tempRelativePath = runtimeSiblingTempPath(remoteArgs.relativePath, 'save')
+  const tempRelativePath = saveTempPath(remoteArgs.relativePath)
   const params = withSshMutationExpectation(context, { worktree: remoteArgs.worktreeSelector })
   const chunk = (offset: number) => ({
     ...params,

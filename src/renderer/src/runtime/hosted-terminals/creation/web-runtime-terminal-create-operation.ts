@@ -4,6 +4,7 @@ import { createAgentSessionTerminalOptions } from './agent-launch/agent-session-
 import { publishedTerminalColorQueryReplyColors } from '../../../components/terminal-pane/appearance/terminal-view-attributes-publisher'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { agentProviderSessionForHostEnsure } from './agent-launch/agent-session-ensure-provider-session'
 import { translate } from '../../../i18n/i18n'
 import { agentResumeHostAuthorityCapability } from './agent-launch/agent-resume-host-authority-capability'
@@ -34,6 +35,7 @@ import type {
   CreateWebRuntimeSessionTerminalOnHostArgs
 } from './terminal-create-contracts'
 import {
+  readActiveWorkspaceSelection,
   restoreActiveWorkspaceSelection,
   selectWebRuntimeSessionWorktree,
   type WebRuntimeSessionWorkspaceSelectionRollback
@@ -72,7 +74,15 @@ export async function createWebRuntimeSessionTerminalResult(
 
   let workspaceSelectionRollback: WebRuntimeSessionWorkspaceSelectionRollback | null = null
   if (args.selectWorktree !== false) {
-    workspaceSelectionRollback = selectWebRuntimeSessionWorktree(args.worktreeId, environmentId)
+    const previous = readActiveWorkspaceSelection()
+    selectWebRuntimeSessionWorktree(args.worktreeId, environmentId)
+    workspaceSelectionRollback = {
+      previous,
+      applied: {
+        worktreeId: args.worktreeId,
+        executionHostId: toRuntimeExecutionHostId(environmentId)
+      }
+    }
   }
   let hostCreated = false
   let createdTabId: string | undefined

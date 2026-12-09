@@ -30,8 +30,6 @@ export type AntigravityUsageLoginToken = (
   | {
       kind: 'keychain'
       fingerprint: string
-      /** `AntigravityLoginReader.rewrites` when read. */
-      rewrites: number
       accountId: string | null
       email: string | null
     }
@@ -72,8 +70,7 @@ export async function resolvePromptFreeLogin(
   deps: AntigravityUsageReadDeps,
   vault: AntigravityAccountVault,
   persistVerified: boolean,
-  signal?: AbortSignal,
-  rewrites = deps.logins.rewrites
+  signal?: AbortSignal
 ): Promise<{ login: AntigravityUsageLoginToken | null; activeAccountId: string | null }> {
   if (signal?.aborted) {
     return { login: null, activeAccountId: null }
@@ -106,12 +103,7 @@ export async function resolvePromptFreeLogin(
     if ('credential' in quiet) {
       return credentialLogin(quiet.credential)
     }
-    const known = await deps.logins.known(
-      vault,
-      quiet.fingerprint,
-      persistVerified,
-      quiet.createdAt
-    )
+    const known = await deps.logins.known(vault, quiet.fingerprint, persistVerified)
     const activeAccountId =
       known?.accountId && vault.accounts.some((account) => account.id === known.accountId)
         ? known.accountId
@@ -123,7 +115,6 @@ export async function resolvePromptFreeLogin(
       login: {
         kind: 'keychain',
         fingerprint: quiet.fingerprint,
-        rewrites,
         oauthGrant: deps.accountSwitchingEnabled() && quiet.settled ? known?.oauthGrant : undefined,
         accountId: activeAccountId,
         email: known?.email ?? matched?.email ?? null
@@ -144,8 +135,6 @@ export async function readAntigravityUsageSnapshot(
   if (signal?.aborted) {
     return { accounts: [], login: null }
   }
-  // Sample rewrites before reading the vault so a concurrent switch's forget() invalidates this read.
-  const rewrites = deps.logins.rewrites
   const vault = await deps.store.read()
   if (signal?.aborted) {
     return { accounts: [], login: null }
@@ -154,8 +143,7 @@ export async function readAntigravityUsageSnapshot(
     deps,
     vault,
     persistVerified,
-    signal,
-    rewrites
+    signal
   )
   return {
     accounts: buildAntigravityAccountUsageList(vault, target, activeAccountId),
@@ -207,12 +195,7 @@ export async function recordAntigravityUsageReading(
         : null)
     account = { id: accountId, email: after.login.email ?? before.email }
   } else if (after.login.kind === 'keychain') {
-    // A token agy refreshed in place during the read keeps the account, unless Orca rewrote it.
-    if (
-      after.login.rewrites === before.rewrites &&
-      (after.login.fingerprint === before.fingerprint ||
-        (after.activeAccountId !== null && after.activeAccountId === before.accountId))
-    ) {
+    if (after.login.fingerprint === before.fingerprint) {
       const accountId =
         after.activeAccountId ??
         (before.accountId && vault.accounts.some((entry) => entry.id === before.accountId)
@@ -220,8 +203,9 @@ export async function recordAntigravityUsageReading(
           : null)
       account = { id: accountId, email: after.login.email ?? before.email }
     } else if (
-      after.login.rewrites !== before.rewrites ||
-      (after.activeAccountId && before.accountId && after.activeAccountId !== before.accountId)
+      after.activeAccountId &&
+      before.accountId &&
+      after.activeAccountId !== before.accountId
     ) {
       return {
         switched: true,
@@ -236,17 +220,14 @@ export async function recordAntigravityUsageReading(
   if (account?.id && (limits.status === 'ok' || signedOut)) {
     const accountId = account.id
     const stampedAccount = account
-    const afterLogin = after.login
     const runWrite = deps.withVaultWrite ?? ((op: () => Promise<AntigravityAccountVault>) => op())
     finalVault = await runWrite(async () => {
       const latest = await deps.store.read()
       const saved = latest.accounts.find((entry) => entry.id === accountId)
       if (saved && signedOut) {
-        // Only the exact credential this read used is signed out; a newer saved sign-in or refreshed keychain item is not.
+        // Only the credential this read used is signed out; a newer saved sign-in is not.
         const sameCredential =
-          before.kind === 'credential'
-            ? saved.credentials === before.credential.contents
-            : afterLogin.kind === 'keychain' && afterLogin.fingerprint === before.fingerprint
+          before.kind !== 'credential' || saved.credentials === before.credential.contents
         if (sameCredential && !(saved.updatedAt <= (saved.signedOutAt ?? -1))) {
           saved.signedOutAt = limits.updatedAt
           await deps.store.write(latest)

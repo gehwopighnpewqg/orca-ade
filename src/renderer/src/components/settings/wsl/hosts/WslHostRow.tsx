@@ -23,7 +23,6 @@ import { ConfirmStrip } from '../../runtime-environments/managed-servers/managed
 import { isOrcadUncountedTerminalsDeferral } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
 import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/WslMoveOrchestratorStatusLine'
-import { hasOpenWslMoveNewDistroProjects } from '../../../wsl-move/WslMoveNotFoundLine'
 import { wslMoveOrchestratorLine } from '../../../wsl-move/wsl-move-orchestrator-copy'
 import {
   useWslMoveOrchestratorStatus,
@@ -118,11 +117,9 @@ export function WslHostRow({
   const connectDisabled =
     unavailableLabel !== null || connectingId !== null || status?.state === 'connecting'
   const distro = environment.orcadDeployment.distro
-  const moveRecord = wslMoveOrchestratorRecordFor(moveRecords, distro)
-  // A done record still shows the projects a replaced distro's host could not re-take.
-  const moveLine =
-    !unavailableLabel &&
-    (wslMoveOrchestratorLine(moveRecord, t) !== null || hasOpenWslMoveNewDistroProjects(moveRecord))
+  const moveLine = unavailableLabel
+    ? null
+    : wslMoveOrchestratorLine(wslMoveOrchestratorRecordFor(moveRecords, distro), t)
   const extraFooter =
     confirmingForceId === environment.id &&
     deferred?.forceable &&
@@ -144,11 +141,7 @@ export function WslHostRow({
         onKeep={() => setConfirmingForceId(null)}
       />
     ) : moveLine ? (
-      <WslMoveOrchestratorStatusLine
-        distro={distro}
-        environmentId={environment.id}
-        onRemoveHost={() => onRemove(environment)}
-      />
+      <WslMoveOrchestratorStatusLine distro={distro} />
     ) : undefined
   return (
     <ServerListRow

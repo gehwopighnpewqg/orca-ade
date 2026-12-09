@@ -8,7 +8,7 @@ import { getRepoKind } from '../../../shared/repository/repo-kind'
 import { sshRemotePtyLeaseAllowsReattach } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 import {
@@ -118,7 +118,7 @@ export function isValidCandidateId(
   return Boolean(
     parsed?.repoId === repoId &&
     parsed.worktreePath.length > 0 &&
-    !isWslBackedPath(parsed.worktreePath) &&
+    !isWslUncPath(parsed.worktreePath) &&
     (platform === 'win32'
       ? isWindowsAbsolutePathLike(parsed.worktreePath)
       : parsed.worktreePath.startsWith('/')) &&

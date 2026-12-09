@@ -28,18 +28,6 @@ export class GoogleToolError extends Error {
   }
 }
 
-// For a failed request, or a read whose body broke (fetch resolves on headers; the timeout keeps running).
-function throwGoogleUnreachable(): never {
-  throw new GoogleToolError("Couldn't reach Google. Try again in a moment.")
-}
-
-// A write's 2xx means Google already acted, so a blind retry could repeat it (a second email).
-function throwWriteAnswerCutOff(): never {
-  throw new GoogleToolError(
-    'Google made the change, but its answer was cut off. Check the result before trying again.'
-  )
-}
-
 /** The account a command acts as: the one named, else this computer's default. */
 export async function resolveGoogleAccount(wanted: string | undefined): Promise<string> {
   if (wanted) {
@@ -89,8 +77,6 @@ export type GoogleWrite = {
   url: string
   json?: unknown
   raw?: { body: Uint8Array<ArrayBuffer> | string; contentType: string }
-  /** A POST that only reads (free/busy), so a cut-off answer is safe to ask again. */
-  lookup?: true
 }
 
 export type GoogleApi = {
@@ -124,7 +110,6 @@ type Request = {
   body?: Uint8Array<ArrayBuffer> | string
   contentType?: string
   headers?: Record<string, string>
-  lookup?: true
 }
 
 export async function googleApi(
@@ -163,7 +148,7 @@ export async function googleApi(
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       })
     } catch {
-      throwGoogleUnreachable()
+      throw new GoogleToolError("Couldn't reach Google. Try again in a moment.")
     }
     // A token can be refused before its saved expiry (revoked session, clock skew): renew once.
     // Retrying a write is safe too: Google acted on nothing it refused.
@@ -191,9 +176,7 @@ export async function googleApi(
     if (!response.ok) {
       return fail(service, response)
     }
-    const cutOff =
-      request.method === 'GET' || request.lookup ? throwGoogleUnreachable : throwWriteAnswerCutOff
-    const value = read(parseBody(await response.text().catch(cutOff)))
+    const value = read(parseBody(await response.text()))
     if (value === null) {
       throw new GoogleToolError('Google answered in a shape Orca does not understand.')
     }
@@ -221,7 +204,6 @@ export async function googleApi(
         {
           method: write.method,
           url: write.url,
-          lookup: write.lookup,
           ...(body !== undefined ? { body } : {}),
           ...(contentType ? { contentType } : {})
         },
@@ -250,7 +232,7 @@ export async function googleApi(
       let total = 0
       const reader = response.body?.getReader()
       while (reader) {
-        const { done, value } = await reader.read().catch(throwGoogleUnreachable)
+        const { done, value } = await reader.read()
         if (done) {
           break
         }

@@ -38,8 +38,7 @@ import {
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import {
   providerExecutableMissing,
-  providerLaunchFolderMissing,
-  providerSpawnAbsent
+  providerLaunchFolderMissing
 } from '../../../provider-process/provider-executable-missing'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
@@ -121,12 +120,7 @@ function isExitProvenAcquisitionFailure(error: unknown): error is Error {
   )
 }
 
-/** No agent outlives the start: its exit was observed, or the spawn never started one. */
-function isSpawnSettledAcquisitionFailure(error: unknown): error is Error {
-  return isExitProvenAcquisitionFailure(error) || isAgentSessionPreSpawnError(error)
-}
-
-/** Only a typed refusal, observed exit or empty spawn names a cause; cleanup absence cannot. */
+/** Only typed refusal or observed provider exit identifies cause; cleanup absence alone cannot. */
 function failedAcquisitionDetails(
   error: unknown
 ): AgentSessionRefusalDetailsByCode['agent_session_operation_invalid'] | undefined {
@@ -145,10 +139,10 @@ function failedAcquisitionDetails(
   if (isAgentSessionPreSpawnError(error) && error.reason) {
     return { reason: error.reason }
   }
-  if (isSpawnSettledAcquisitionFailure(error) && providerExecutableMissing(error)) {
+  if (isExitProvenAcquisitionFailure(error) && providerExecutableMissing(error)) {
     return { reason: 'cliMissing' }
   }
-  if (isSpawnSettledAcquisitionFailure(error) && providerLaunchFolderMissing(error)) {
+  if (isExitProvenAcquisitionFailure(error) && providerLaunchFolderMissing(error)) {
     return { reason: 'launchFolderMissing' }
   }
   if (isExitProvenAcquisitionFailure(error) && providerExitObserved(error)) {
@@ -166,10 +160,7 @@ export function failedAcquisitionRefusal(
     error instanceof AgentSessionAcquisitionRefusal ||
     isExitProvenAcquisitionFailure(error) ||
     (isAgentSessionPreSpawnError(error) &&
-      (error.reason ||
-        argumentProblemOf(error) ||
-        agentCliInstallationProblemOf(error) ||
-        providerSpawnAbsent(error)))
+      (error.reason || argumentProblemOf(error) || agentCliInstallationProblemOf(error)))
   ) {
     return {
       ok: false,

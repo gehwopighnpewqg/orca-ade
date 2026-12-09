@@ -13,7 +13,6 @@ import {
   parseOpenCodeModelListing
 } from '../../opencode/model-launch/opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
-import { readOpenCodeConfigModelEfforts } from '../../opencode/model-launch/opencode-config-model-efforts'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
@@ -29,7 +28,7 @@ import { GROK_TRANSCRIPT_IMPORT } from '../../grok/grok-transcript-import'
 import { OPENCODE_SESSION_HISTORY } from '../../opencode/transcripts/opencode-session-history'
 import { OPENCODE_TRANSCRIPT_IMPORT } from '../../opencode/transcripts/opencode-transcript-import'
 import { assertOpenCodeCopyUsesLocalStore } from '../../../shared/agent-launch/startup/opencode-launch-command'
-import { ompAgentDir, readOmpMcpServers } from '../../omp/omp-mcp-servers'
+import { readOmpMcpServers } from '../../omp/omp-mcp-servers'
 import { OMP_SESSION_HISTORY } from '../../omp/omp-session-history'
 import { OMP_TRANSCRIPT_IMPORT } from '../../omp/omp-transcript-import'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
@@ -107,7 +106,6 @@ function openCodeLaunchSpec(
     account: openCodeAcpAccountBinding(),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
     modelConfigFiles: openCodeModelConfigFiles,
-    modelConfigEfforts: readOpenCodeConfigModelEfforts,
     skillRoots: loadOpenCodeSkillRoots,
     instructions: deliverOpenCodeInstructions,
     compaction: true,
@@ -168,16 +166,6 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'session',
     listingNamesConfiguredModel: false,
     argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
-  },
-  // Custom providers live in models.yml; enabledModels and disabledProviders in config.yml.
-  // The account binding always sets PI_CODING_AGENT_DIR.
-  modelConfigFiles: ({ env }) => {
-    const agentDir = ompAgentDir(env)
-    return agentDir
-      ? ['models.yml', 'models.yaml', 'config.yml', 'config.yaml'].map((name) =>
-          join(agentDir, name)
-        )
-      : []
   },
   skillRoots: loadOmpSkillRoots,
   ownMcpServers: readOmpMcpServers,

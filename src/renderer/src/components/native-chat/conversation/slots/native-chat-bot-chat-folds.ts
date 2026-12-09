@@ -14,8 +14,7 @@ import {
   nativeChatBotNoteAskedItems,
   type NativeChatBotAskedItem
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
-import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
+import { nativeChatBotItemNoteClusters } from '../../bot-items/native-chat-bot-item-note-clusters'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
@@ -88,23 +87,20 @@ export function nativeChatBotFoldCount(updates: readonly NativeChatMessage[]): n
   return updates.reduce((sum, member) => sum + 1 + (member.mergedEvents?.length ?? 0), 0)
 }
 
-function foldSlot(
-  members: readonly NativeChatMessageSlot[],
-  typography: NativeChatTranscriptSlotsInput['typography']
-): NativeChatMessageSlot {
+function foldSlot(members: readonly NativeChatMessageSlot[]): NativeChatMessageSlot {
   const head = members[0]!
   return {
     ...head,
     updates: members.map((member) => member.message),
     botUpdateKey: oldestId(head.message),
     trailingRun: members.some((member) => member.trailingRun),
-    // Collapsed, a fold is one `h-6` line regardless of its members' body text.
-    estimatedHeight: NATIVE_CHAT_ONE_LINE_ROW_PX * (typography?.spacingScale ?? 1)
+    // Folded, it is one line, as its first row was.
+    estimatedHeight: head.estimatedHeight
   }
 }
 
-/** How drawn slots group: item asks draw as Needs you cards everywhere, and a bot's chat folds its
- *  background updates. */
+/** How drawn slots group: a bot's chat shows its asks as cards and folds its background updates;
+ *  elsewhere quiet item notes cluster. */
 export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
@@ -112,23 +108,14 @@ export function nativeChatGroupedSlots(
     'botChat' | 'workers' | 'typography' | 'foldedRequestMail' | 'timedRows' | 'unfoldBotUpdates'
   >
 ): NativeChatTranscriptSlot[] {
-  const withQuestions = slots.map((slot) => {
-    if (slot.kind !== 'message' || !slot.drawsMessage || !slot.message.botItemNote) {
-      return slot
-    }
-    const needsYou = nativeChatBotNoteAskedItems(slot.message.botItemNote)
-    if (!needsYou.length) {
-      return slot
-    }
-    const next = { ...slot, needsYou }
-    return {
-      ...next,
-      estimatedHeight: nativeChatMessageSlotHeight(next.message, next, input.typography)
-    }
-  })
   if (!input.botChat) {
-    return withQuestions
+    return nativeChatBotItemNoteClusters(slots, input.typography)
   }
+  const withQuestions = slots.map((slot) => {
+    const note = slot.kind === 'message' && slot.drawsMessage ? slot.message.botItemNote : undefined
+    const needsYou = note && nativeChatBotNoteAskedItems(note)
+    return needsYou?.length ? { ...slot, needsYou } : slot
+  })
   return nativeChatBotChatFolds(withQuestions, input.workers ?? [], input)
 }
 
@@ -156,6 +143,30 @@ export function isHiddenBotRequestMail(
   return ids.length > 0 && ids.every((id) => foldedRequestMail?.has(id))
 }
 
+/** Which rows a bot's chat leaves to the item page: item notes that ask nothing. Same length and
+ *  order as `messages`; a left-out row draws nothing, though its turn's bar still does. */
+export function nativeChatBotChatShownRows<T extends readonly NativeChatMessage[]>(
+  messages: T
+): T | NativeChatMessage[] {
+  if (!messages.some((message) => nativeChatBotChatRowKind(message) === 'hidden')) {
+    return messages
+  }
+  return messages.map((message) =>
+    nativeChatBotChatRowKind(message) === 'hidden' ? leftOut(message) : message
+  )
+}
+
+const leftOutRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
+
+function leftOut(message: NativeChatMessage): NativeChatMessage {
+  let row = leftOutRows.get(message)
+  if (!row) {
+    row = { ...message, blocks: [], botItemNote: undefined }
+    leftOutRows.set(message, row)
+  }
+  return row
+}
+
 /** Slots with each run of two or more updates folded into its first; a lone update stays plain. */
 export function nativeChatBotChatFolds(
   slots: readonly NativeChatTranscriptSlot[],
@@ -163,11 +174,10 @@ export function nativeChatBotChatFolds(
   {
     timedRows,
     foldedRequestMail,
-    unfoldBotUpdates,
-    typography
+    unfoldBotUpdates
   }: Pick<
     NativeChatTranscriptSlotsInput,
-    'timedRows' | 'foldedRequestMail' | 'unfoldBotUpdates' | 'typography'
+    'timedRows' | 'foldedRequestMail' | 'unfoldBotUpdates'
   > = {}
 ): NativeChatTranscriptSlot[] {
   const timedAnchors = nativeChatBotTimedAnchors(
@@ -180,7 +190,7 @@ export function nativeChatBotChatFolds(
   let members: NativeChatMessageSlot[] = []
   const flush = (): void => {
     if (members.length > 1) {
-      result.push(foldSlot(members, typography))
+      result.push(foldSlot(members))
     } else if (members.length === 1) {
       const sole = members[0]!
       result.push({ ...sole, botUpdateKey: oldestId(sole.message) })

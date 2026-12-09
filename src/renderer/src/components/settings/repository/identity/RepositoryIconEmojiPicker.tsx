@@ -1,7 +1,8 @@
 import { toast } from 'sonner'
+import EmojiPicker, { EmojiStyle, Theme, type EmojiClickData } from 'emoji-picker-react'
 import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
 import { sanitizeRepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
-import { EmojiPicker } from '@/components/ui/emoji-picker'
+import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 
@@ -12,16 +13,19 @@ type RepositoryIconEmojiPickerProps = {
   compact?: boolean
 }
 
+/** Lazy-load the roughly 500KB emoji-picker chunk only when the Emoji tab renders. */
 export function RepositoryIconEmojiPicker({
   selectedEmoji,
   onSetIcon,
   compact = false
 }: RepositoryIconEmojiPickerProps): React.JSX.Element {
   const t = useTranslate()
+  // Theme.AUTO only follows the OS setting, which can disagree with Orca's painted theme.
+  const isDarkTheme = useDocumentDarkTheme()
 
-  const handleEmojiSelect = (emoji: string): void => {
+  const handleEmojiClick = (emojiData: EmojiClickData): void => {
     // ZWJ/skin-tone sequences can exceed sanitizeRepoIcon’s UTF-16 cap.
-    const repoIcon = sanitizeRepoIcon({ type: 'emoji', emoji })
+    const repoIcon = sanitizeRepoIcon({ type: 'emoji', emoji: emojiData.emoji })
     if (!repoIcon) {
       toast.error(
         t(
@@ -37,21 +41,27 @@ export function RepositoryIconEmojiPicker({
   return (
     <>
       <div
-        className={cn('overflow-hidden rounded-md', !compact && 'border border-border')}
+        className={cn(
+          'repo-icon-emoji-picker overflow-hidden rounded-md',
+          !compact && 'border border-border'
+        )}
         data-compact={compact || undefined}
       >
         <EmojiPicker
           // Inline emoji tabs can mount with Settings; autofocus would steal the search field.
           autoFocusSearch={false}
-          compact={compact}
+          emojiStyle={EmojiStyle.NATIVE}
           height={compact ? 220 : 340}
-          onSelect={handleEmojiSelect}
+          skinTonesDisabled={compact}
+          width="100%"
+          lazyLoadEmojis
+          onEmojiClick={handleEmojiClick}
+          previewConfig={{ showPreview: !compact }}
           searchPlaceholder={t(
             'auto.components.settings.RepositoryIconPicker.searchEmojiPlaceholder',
             'Search emoji'
           )}
-          selectedEmoji={selectedEmoji}
-          showPreview={!compact}
+          theme={isDarkTheme ? Theme.DARK : Theme.LIGHT}
         />
       </div>
       {selectedEmoji && !compact ? (

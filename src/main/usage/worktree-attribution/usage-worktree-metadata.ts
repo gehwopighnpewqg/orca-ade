@@ -1,7 +1,5 @@
 import { basename } from 'node:path'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   getRepoMainWorktreeId,
   splitWorktreeId,
@@ -9,10 +7,7 @@ import {
 } from '../../../shared/worktree/id'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import {
-  getRepoRoutingConnectionId,
-  isRepoOnCatalogHost
-} from '../../../shared/execution-host/execution-host'
+import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { UsageWorktreeCatalog } from '../usage-store-host'
 
@@ -26,21 +21,8 @@ function getDefaultUsageWorktreeLabel(pathValue: string): string {
   return basename(pathValue)
 }
 
-export type UsageFolderWorkspaceRef = Pick<
-  FolderWorkspace,
-  'id' | 'name' | 'folderPath' | 'connectionId' | 'executionHostId' | 'projectGroupId'
->
-
-export type UsageProjectGroupHostRef = {
-  id: string
-  connectionId?: string | null
-  executionHostId?: string | null
-}
-
 export type UsageWorktreeSource = {
   getRepos: () => Repo[]
-  getFolderWorkspaces?: () => UsageFolderWorkspaceRef[]
-  getProjectGroups?: () => UsageProjectGroupHostRef[]
   getAllWorktreeMeta: () => Record<string, Pick<WorktreeMeta, 'displayName'>>
   /** Worktrees seen before, removed ones included, keyed by id with their display names. */
   getRememberedWorktreeDisplayNames: () => ReadonlyMap<string, string>
@@ -49,13 +31,7 @@ export type UsageWorktreeSource = {
 }
 
 export function loadKnownUsageWorktreesByRepo(
-  store: Pick<
-    UsageWorktreeSource,
-    | 'getAllWorktreeMeta'
-    | 'getRememberedWorktreeDisplayNames'
-    | 'getFolderWorkspaces'
-    | 'getProjectGroups'
-  >,
+  store: Pick<UsageWorktreeSource, 'getAllWorktreeMeta' | 'getRememberedWorktreeDisplayNames'>,
   repos: Repo[]
 ): Map<string, UsageWorktreeRef[]> {
   const localRepos = repos.filter((repo) => !getRepoRoutingConnectionId(repo))
@@ -114,37 +90,6 @@ export function loadKnownUsageWorktreesByRepo(
   for (const [worktreeId, meta] of Object.entries(liveMeta)) {
     addWorktree(worktreeId, meta.displayName, false)
   }
-
-  // Live folder workspaces claim paths ahead of removed worktrees so reused paths attribute live.
-  const projectGroupsById = new Map(
-    (store.getProjectGroups?.() ?? []).map((group) => [group.id, group])
-  )
-  for (const workspace of store.getFolderWorkspaces?.() ?? []) {
-    const group = workspace.projectGroupId
-      ? projectGroupsById.get(workspace.projectGroupId)
-      : undefined
-    if (
-      !workspace.folderPath ||
-      !isRepoOnCatalogHost(workspace) ||
-      (group && !isRepoOnCatalogHost(group))
-    ) {
-      continue
-    }
-    const folderKey = folderWorkspaceKey(workspace.id)
-    const canonicalPath = canonicalWorktreePath(workspace.folderPath)
-    if (claimedPaths.has(canonicalPath) || worktreesByRepo.has(folderKey)) {
-      continue
-    }
-    claimedPaths.add(canonicalPath)
-    worktreesByRepo.set(folderKey, [
-      {
-        worktreeId: folderKey,
-        path: workspace.folderPath,
-        displayName: workspace.name || getDefaultUsageWorktreeLabel(workspace.folderPath)
-      }
-    ])
-  }
-
   for (const [worktreeId, displayName] of store.getRememberedWorktreeDisplayNames()) {
     if (!Object.hasOwn(liveMeta, worktreeId)) {
       addWorktree(worktreeId, displayName, true)
@@ -160,9 +105,8 @@ export async function readUsageWorktreeCatalog(
 ): Promise<UsageWorktreeCatalog> {
   await source.whenLoaded()
   const repos = source.getRepos()
-  const worktreesByRepo = loadKnownUsageWorktreesByRepo(source, repos)
   return {
-    repoIds: [...new Set([...repos.map((repo) => repo.id), ...worktreesByRepo.keys()])],
-    worktreesByRepo: [...worktreesByRepo]
+    repoIds: repos.map((repo) => repo.id),
+    worktreesByRepo: [...loadKnownUsageWorktreesByRepo(source, repos)]
   }
 }

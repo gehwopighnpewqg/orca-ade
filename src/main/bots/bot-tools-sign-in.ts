@@ -10,12 +10,13 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { sliceTailAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { BotToolServer } from '../../shared/bot-tools'
-import { codexThread, codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
+import { codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
 import { redactBotToolText } from './bot-tool-redaction'
 import { readBotToolServers } from './bot-tools-file'
 import {
   codexSession,
   codexStdioToolNames,
+  codexThread,
   hasBotToolsCli,
   type BotToolsCli,
   type BotToolsHome
@@ -180,17 +181,7 @@ async function codexLogin(
   const link = Promise.withResolvers<string>()
   const launch = await cliWithLaunchTools(cli, servers)
   const login = codexSession(launch.cli, SIGN_IN_TIMEOUT_MS, async (rpc) => {
-    const { threadId } = await codexThread(
-      rpc,
-      launch.cli,
-      launch.tools,
-      ownerStdioNames,
-      (refused) => {
-        if (refused === name) {
-          throw new BotFailureError('toolNameTakenByCodexStdio', { name })
-        }
-      }
-    )
+    const threadId = await codexThread(rpc, launch.cli, launch.tools, ownerStdioNames)
     const started = await rpc.request('mcpServer/oauth/login', { name, threadId })
     const url = LoginStarted.safeParse(started).data?.authorizationUrl
     if (!url) {

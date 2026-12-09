@@ -1,8 +1,5 @@
 import type { StoreRuntimeState } from '../store-runtime-state'
-import {
-  freezeAndDrainGithubCacheWrites,
-  suspendGithubCachePersistence
-} from '../github-cache/github-cache-persistence'
+import { suspendGithubCachePersistence } from '../github-cache/github-cache-persistence'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 
 const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
@@ -20,6 +17,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'runDurableMutation'
   | 'firstPendingSaveAt'
   | 'githubCachePersistTimer'
+  | 'githubCacheRows'
   | 'lastDurableWriteGeneration'
   | 'lastWrittenStateHash'
   | 'pendingSnapshotFileWork'
@@ -148,6 +146,5 @@ export async function stopAfterFailedPrimaryStateMutation(
     runtime.writeTimer = null
   }
   suspendGithubCachePersistence(runtime)
-  await freezeAndDrainGithubCacheWrites(runtime)
   await runtime.profileStateAuthority?.close?.()
 }

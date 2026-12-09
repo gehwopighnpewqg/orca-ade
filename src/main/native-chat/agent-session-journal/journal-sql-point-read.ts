@@ -7,7 +7,6 @@ import {
 } from './journal-domain-fork-reads'
 import { readJournalSqlRequestFailure } from './journal-sql-request-failure-read'
 import { readJournalDomainConsumer } from './journal-domain-consumer-reads'
-import { readJournalDomainTurnAnswersConversation } from './journal-domain-turn-attribution'
 import { readJournalDomainRewindTarget } from './journal-domain-rewind-target'
 import { readJournalGeneration } from './journal-generation-read'
 import { readJournalDomainAcceptedSendUnopened } from './journal-domain-accepted-unopened'
@@ -27,7 +26,6 @@ import {
   readJournalSqlUsageLimitCutBounded,
   readJournalSqlOrcaStopCut
 } from './journal-sql-status-cuts'
-import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlQueue } from './journal-sql-queue-read'
@@ -126,15 +124,6 @@ function read(
         kind: operation.kind,
         items: readJournalDomainSourceItems(scope, operation.clientMessageIds)
       }
-    case 'turn-answers-conversation':
-      return {
-        kind: operation.kind,
-        answered: readJournalDomainTurnAnswersConversation(
-          scope,
-          operation.turnId,
-          operation.conversation
-        )
-      }
     case 'fork-marker-group':
     case 'projected-stop-notes':
       return readJournalDomainPublication(scope, operation)
@@ -185,7 +174,6 @@ function read(
       }
     }
     case 'usage-limit-cut':
-    case 'usage-limit-sweep-cut':
     case 'usage-limit-cut-bounded':
     case 'orca-stop-cut': {
       const state = new JournalSqlStatusContext(scope)
@@ -194,9 +182,6 @@ function read(
           kind: 'usage-limit-cut-bounded',
           ...readJournalSqlUsageLimitCutBounded(state, operation.maxRows)
         }
-      }
-      if (operation.kind === 'usage-limit-sweep-cut') {
-        return { kind: 'usage-limit-sweep-cut', cut: readJournalSqlSweepCut(state) }
       }
       return operation.kind === 'usage-limit-cut'
         ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }

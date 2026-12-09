@@ -118,7 +118,7 @@ export function isFileTooLargeMessage(message: string): boolean {
   return isFileTooLargeCodeMessage(message) || /\btoo large\b|\bis larger than\b/i.test(message)
 }
 
-export function isFileTooLargeToReadError(error: unknown): boolean {
+function isFileTooLargeToReadError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
   }

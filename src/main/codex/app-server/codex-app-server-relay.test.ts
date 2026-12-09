@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { ProviderRelayKeptState } from '../../daemon/provider-relay/provider-relay-kept-state'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import {
-  codexConnectionRelay,
   codexKeptLaunchOutgrown,
   codexLaunchToolsKey,
   codexRelayKeepFor
@@ -39,30 +38,5 @@ describe('codexRelayKeepFor launchNote round-trip', () => {
 
     const changedTools = codexKeptLaunchOutgrown(fakeReattachedChild(launchNote), 'other-key')
     expect(await changedTools(false, async () => false)).toBe(true)
-  })
-})
-
-describe('codexConnectionRelay', () => {
-  it('exposes the child relayId on connection.relay so kept elicitations share a stable fence', () => {
-    const relayed = codexConnectionRelay({
-      child: {
-        relayId: 'r-42000-stable-id',
-        attachResult: null,
-        handedOff: false,
-        releaseOutput: () => {}
-      },
-      reattached: true
-    })
-    expect(relayed.relayId).toBe('r-42000-stable-id')
-
-    const withoutId = codexConnectionRelay({
-      child: {
-        attachResult: null,
-        handedOff: false,
-        releaseOutput: () => {}
-      },
-      reattached: false
-    })
-    expect(withoutId.relayId).toBeUndefined()
   })
 })

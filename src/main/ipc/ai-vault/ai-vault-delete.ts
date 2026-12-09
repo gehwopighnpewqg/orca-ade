@@ -1,5 +1,5 @@
+import { ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { AiVaultSessionPathRemover } from '../../ai-vault/deletion/session-delete'
 import {
   configureRemoteAiVaultSessionDelete,
   deleteHostAiVaultSession
@@ -20,7 +20,6 @@ type AiVaultDeleteDeps = {
   invalidateMultiHostListCache: () => void
   invalidateBackgroundCache?: (paths: string[]) => Promise<void>
   deleteRuntimeSession?: RuntimeAiVaultSessionDeleter
-  removePath?: AiVaultSessionPathRemover
 }
 
 let runtimeSessionDeleter: RuntimeAiVaultSessionDeleter | undefined
@@ -32,19 +31,18 @@ export function configureRuntimeAiVaultSessionDelete(
   runtimeSessionDeleter = deleter
 }
 
-const unavailableTrash: AiVaultSessionPathRemover = () =>
-  Promise.reject(new Error('Trash is unavailable.'))
+const moveToTrash = (removal: { path: string }): Promise<void> => shell.trashItem(removal.path)
 
 export function registerAiVaultDeleteHandler(
   deps: AiVaultDeleteDeps,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('aiVault:deleteSession', (_event, args?: AiVaultDeleteSessionArgs) =>
     deleteAiVaultSession(args, deps)
   )
   // A paired client deleting on this desktop gets the same Trash and cache fencing as a local delete.
   configureRemoteAiVaultSessionDelete({
-    removePath: deps.removePath ?? unavailableTrash,
+    removePath: moveToTrash,
     invalidateMultiHostListCache: deps.invalidateMultiHostListCache,
     invalidateBackgroundCache: deps.invalidateBackgroundCache
   })
@@ -69,7 +67,7 @@ export async function deleteAiVaultSession(
     return result
   }
   return deleteHostAiVaultSession(args, {
-    removePath: deps.removePath ?? unavailableTrash,
+    removePath: moveToTrash,
     invalidateMultiHostListCache: deps.invalidateMultiHostListCache,
     invalidateBackgroundCache: deps.invalidateBackgroundCache
   })

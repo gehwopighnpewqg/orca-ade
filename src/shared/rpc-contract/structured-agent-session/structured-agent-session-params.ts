@@ -236,8 +236,7 @@ export const FindParams = lazyZodSchema(() =>
         .optional(),
       anchor: z.number().int().nonnegative().optional(),
       index: z.number().int().nonnegative().optional(),
-      firstOnly: z.literal(true).optional(),
-      foldSearchVariants: z.literal(true).optional()
+      firstOnly: z.literal(true).optional()
     })
     .strict()
 )

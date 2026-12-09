@@ -110,8 +110,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           waitedMailboxes: () => this.messageWaiters.map.keys()
         },
         filename,
-        this.orchestrationCheckpoints,
-        () => this.botItemDispatchHolds
+        this.orchestrationCheckpoints
       )
       this.orchestrationDbMaintenance = maintenance
       try {

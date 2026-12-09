@@ -29,7 +29,6 @@ export type CapturedAutomationRunsWrite =
     }
 
 const unchangedLoadedRunArrays = new WeakSet<readonly AutomationRun[]>()
-const malformedLoadedRunArrays = new WeakSet<readonly AutomationRun[]>()
 
 export function markLoadedAutomationRunsUnchanged(runs: readonly AutomationRun[]): void {
   unchangedLoadedRunArrays.add(runs)
@@ -37,14 +36,6 @@ export function markLoadedAutomationRunsUnchanged(runs: readonly AutomationRun[]
 
 export function consumeLoadedAutomationRunsUnchanged(runs: readonly AutomationRun[]): boolean {
   return unchangedLoadedRunArrays.delete(runs)
-}
-
-export function markLoadedAutomationRunsMalformed(runs: readonly AutomationRun[]): void {
-  malformedLoadedRunArrays.add(runs)
-}
-
-export function consumeLoadedAutomationRunsMalformed(runs: readonly AutomationRun[]): boolean {
-  return malformedLoadedRunArrays.delete(runs)
 }
 
 export function replaceAutomationRunById(
@@ -125,7 +116,6 @@ export function hasDuplicateAutomationRunIds(runs: readonly AutomationRun[]): bo
  */
 export class AutomationRunsChangeTracker {
   private mode: 'clean' | 'patch' | 'replace' = 'replace'
-  private loadMalformed = false
   private trackedRuns: WeakRef<readonly AutomationRun[]> | undefined
   private readonly deletes = new Set<string>()
   private readonly updates = new Map<string, AutomationRun>()
@@ -139,21 +129,12 @@ export class AutomationRunsChangeTracker {
     this.appends.clear()
   }
 
-  initializeFromLoad(
-    unchangedAtLoad: boolean,
-    runs: readonly AutomationRun[],
-    malformedAtLoad = false
-  ): void {
-    this.loadMalformed = malformedAtLoad
+  initializeFromLoad(unchangedAtLoad: boolean, runs: readonly AutomationRun[]): void {
     if (unchangedAtLoad) {
       this.markClean(runs)
     } else {
       this.markReplace()
     }
-  }
-
-  isLoadUnverified(): boolean {
-    return this.loadMalformed
   }
 
   markReplace(): void {

@@ -14,11 +14,7 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
 } from '../../providers/accounts/automatic-switch-adapter'
-import {
-  automaticAccountSwitchOnwardMovedText,
-  automaticAccountSwitchOnwardStoppedText,
-  automaticAccountSwitchReasonText
-} from '../../providers/accounts/automatic-switch-reason'
+import { automaticAccountSwitchReasonText } from '../../providers/accounts/automatic-switch-reason'
 import type { StructuredAgentSessionHost } from './host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from './host/structured-agent-session-provider-child'
 import type { HostUsageLimitCut } from './recovery/structured-agent-session-usage-limit-chain'
@@ -44,33 +40,24 @@ export function createAutomaticSwitchNoteWriter(
   onError: (error: unknown) => void
 ) {
   const noted = new Map<string, { id: string; text: string }>()
-  const pendingMoved = new Map<
-    string,
-    { id: string; cut: HostUsageLimitCut; text: string; hop?: number }
-  >()
-  const noteKey = (id: string, cut: HostUsageLimitCut, hop?: number) =>
-    hop !== undefined
-      ? `${automaticSwitchCutIdentity(id, cut)}:${hop}`
-      : automaticSwitchCutIdentity(id, cut)
-  const write = async (
-    id: string,
-    cut: HostUsageLimitCut,
-    text: string,
-    hop?: number
-  ): Promise<boolean> => {
-    const key = noteKey(id, cut, hop)
+  const pendingMoved = new Map<string, { id: string; cut: HostUsageLimitCut; text: string }>()
+  const write = async (id: string, cut: HostUsageLimitCut, text: string): Promise<boolean> => {
+    const key = automaticSwitchCutIdentity(id, cut)
     if (noted.get(key)?.text === text) {
       return true
     }
-    const baseId = automaticSwitchNoteClientMessageId(cut.turnItemId)
-    const clientMessageId = hop !== undefined ? `${baseId}:${hop}` : baseId
     try {
-      await writeStructuredAgentSessionOrcaNote(host, id, clientMessageId, {
-        kind: 'status',
-        text,
-        tone: 'notice',
-        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-      })
+      await writeStructuredAgentSessionOrcaNote(
+        host,
+        id,
+        automaticSwitchNoteClientMessageId(cut.turnItemId),
+        {
+          kind: 'status',
+          text,
+          tone: 'notice',
+          presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+        }
+      )
       noted.set(key, { id, text })
       return true
     } catch (error) {
@@ -88,7 +75,7 @@ export function createAutomaticSwitchNoteWriter(
       for (const [key, entry] of pendingMoved) {
         if (!isOpen(entry.id)) {
           pendingMoved.delete(key)
-        } else if (canWrite() && (await write(entry.id, entry.cut, entry.text, entry.hop))) {
+        } else if (canWrite() && (await write(entry.id, entry.cut, entry.text))) {
           pendingMoved.delete(key)
         }
       }
@@ -99,70 +86,34 @@ export function createAutomaticSwitchNoteWriter(
       canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean
     ): Promise<boolean> => {
       if (!('reasons' in result)) {
-        const text =
-          result.movedFrom && result.movedTo
-            ? automaticAccountSwitchOnwardMovedText(result.movedFrom, result.movedTo)
-            : result.movedTo
-              ? automaticSwitchMovedToSentence(result.movedTo)
-              : `Switched this host to the next ${label} account automatically.`
+        const text = result.movedTo
+          ? automaticSwitchMovedToSentence(result.movedTo)
+          : `Switched this host to the next ${label} account automatically.`
         for (const cut of result.handled?.length ? result.handled : [result]) {
           if (isOpen(cut.id)) {
-            const key = noteKey(cut.id, cut.cut, result.hop)
-            if (await write(cut.id, cut.cut, text, result.hop)) {
+            const key = automaticSwitchCutIdentity(cut.id, cut.cut)
+            if (await write(cut.id, cut.cut, text)) {
               pendingMoved.delete(key)
             } else {
-              pendingMoved.set(key, {
-                id: cut.id,
-                cut: cut.cut,
-                text,
-                ...(result.hop !== undefined ? { hop: result.hop } : {})
-              })
+              pendingMoved.set(key, { id: cut.id, cut: cut.cut, text })
             }
           }
         }
-        for (const { cut, reason, onwardFrom, hop } of result.skippedReasons ?? []) {
+        for (const { cut, reason } of result.skippedReasons ?? []) {
           if (canWriteReason(cut)) {
-            const text = onwardFrom
-              ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-              : automaticAccountSwitchReasonText(reason, label)
-            const wrote = await write(cut.id, cut.cut, text, hop)
-            if (onwardFrom) {
-              const key = noteKey(cut.id, cut.cut, hop)
-              if (wrote) {
-                pendingMoved.delete(key)
-              } else {
-                pendingMoved.set(key, {
-                  id: cut.id,
-                  cut: cut.cut,
-                  text,
-                  ...(hop !== undefined ? { hop } : {})
-                })
-              }
-            }
+            await write(cut.id, cut.cut, automaticAccountSwitchReasonText(reason, label))
           }
         }
         return true
       }
       let ok = true
-      for (const { cut, reason, onwardFrom, hop } of result.reasons) {
+      for (const { cut, reason } of result.reasons) {
         if (canWriteReason(cut)) {
-          const text = onwardFrom
-            ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-            : automaticAccountSwitchReasonText(reason, label)
-          const wrote = await write(cut.id, cut.cut, text, hop)
-          if (onwardFrom) {
-            const key = noteKey(cut.id, cut.cut, hop)
-            if (wrote) {
-              pendingMoved.delete(key)
-            } else {
-              pendingMoved.set(key, {
-                id: cut.id,
-                cut: cut.cut,
-                text,
-                ...(hop !== undefined ? { hop } : {})
-              })
-            }
-          }
+          const wrote = await write(
+            cut.id,
+            cut.cut,
+            automaticAccountSwitchReasonText(reason, label)
+          )
           ok = ok && wrote
         }
       }

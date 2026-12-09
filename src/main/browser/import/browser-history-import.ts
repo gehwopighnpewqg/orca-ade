@@ -1,3 +1,4 @@
+import { EXTERNAL_BROWSER_IMPORT_DISABLED, externalBrowserImportAllowed } from './ade-browser-import-policy'
 import { join } from 'node:path'
 import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { readForeignBrowserHistory } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
@@ -35,6 +36,9 @@ function resolveHistorySource(
 export async function readBrowserHistory(
   browser: DetectedBrowser
 ): Promise<BrowserHistoryReadResult> {
+  if (!externalBrowserImportAllowed()) {
+    return { ok: false, error: EXTERNAL_BROWSER_IMPORT_DISABLED }
+  }
   const source = resolveHistorySource(browser)
   if (!source) {
     return { ok: false, error: `Browsing history import is not supported for ${browser.label}.` }

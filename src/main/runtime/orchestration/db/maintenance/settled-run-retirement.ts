@@ -63,7 +63,9 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   byDispatch('remote_questions'),
   byDispatch('remote_dispatch_attachments'),
   byDispatch('attempt_observation_facts'),
+  byDispatch('federated_dispatches'),
   byDispatch('worker_terminal_resources', 'owner_dispatch_id', 32),
+  byDispatch('worker_dispatches', 'dispatch_id', 64),
   byDispatch('worker_presence'),
   byDispatch('message_dispatch_provenance'),
   byMessage('message_dispatch_provenance'),
@@ -74,8 +76,6 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   { table: 'question_threads', where: 'run_id = ?1' },
   { table: 'decision_gates', where: 'run_id = ?1' },
   { table: 'deliveries', where: 'run_id = ?1' },
-  // Retired atomically with worker_dispatches and federated_dispatches per 32-row page,
-  // before messages so worker_dock_dispatch_removed drops worker_dock_facts before report deletes.
   { table: 'dispatch_contexts', where: 'run_id = ?1', pageRows: 32 },
   // Each message row updates about 17 indexes.
   { table: 'messages', where: 'run_id = ?1', pageRows: 32 },
@@ -98,15 +98,7 @@ const RUN_CHILD_PAGES = RUN_CHILD_DELETES.map(
 )
 
 const RUN_DELETES = [
-  ...RUN_CHILD_DELETES.flatMap(({ table, where }) =>
-    table === 'dispatch_contexts'
-      ? [
-          `DELETE FROM worker_dispatches WHERE dispatch_id IN (${DISPATCH_IDS})`,
-          `DELETE FROM federated_dispatches WHERE dispatch_id IN (${DISPATCH_IDS})`,
-          `DELETE FROM ${table} WHERE ${where}`
-        ]
-      : [`DELETE FROM ${table} WHERE ${where}`]
-  ),
+  ...RUN_CHILD_DELETES.map(({ table, where }) => `DELETE FROM ${table} WHERE ${where}`),
   // Its triggers drop the Run's coordinator handles and removed-work records.
   'DELETE FROM runs WHERE id = ?1'
 ]
@@ -116,8 +108,6 @@ export type RunPartyLiveness = {
   isLivePane(paneKey: string): boolean
   /** Mailboxes a reader is blocked on, in memory, so every page can ask; there are few at a time. */
   waitedMailboxes(): Iterable<string>
-  /** True when external hold state changed mid-retirement, revalidating before deleting. */
-  hasExternalHoldChange?: () => boolean
 }
 
 function isLiveRunParty(party: string, liveness: RunPartyLiveness): boolean {
@@ -135,13 +125,11 @@ function isLiveRunParty(party: string, liveness: RunPartyLiveness): boolean {
  * and before the Run row, and before every page by the write watch, which sees a write in place as
  * well as a new row. A step interrupted by a quit or crash leaves only fewer settled rows.
  */
-export type RetireSettledRunStep = void | 'before-delete'
-
 export function* retireSettledRun(
   orchestrationDb: OrchestrationDb,
   runId: string,
   liveness: RunPartyLiveness
-): Generator<RetireSettledRunStep, boolean> {
+): Generator<void, boolean> {
   const { db } = orchestrationDb
   if (!isRunShellRetired(db, runId)) {
     return false
@@ -168,14 +156,11 @@ export function* retireSettledRun(
       return false
     }
     for (let next = 0; next < RUN_CHILD_PAGES.length;) {
-      yield 'before-delete'
+      yield
       const from = next
       const step = runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
         if (anyPartySeenLive() || isRetiringRunWritten(orchestrationDb)) {
           return undefined
-        }
-        if (liveness.hasExternalHoldChange?.()) {
-          return 'revalidate' as const
         }
         const watermark = readRemovedWorkWatermark(db)
         // Tables with nothing left cost one indexed lookup, so a step moves on until one deletes.
@@ -187,22 +172,9 @@ export function* retireSettledRun(
             continue
           }
           if (page.table === 'dispatch_contexts') {
-            const rows = db
-              .prepare('SELECT id FROM dispatch_contexts WHERE run_id = ?1 LIMIT ?2')
-              .all(runId, page.rows)
+            const rows = db.prepare(`${page.sql} RETURNING id`).all(runId, page.rows)
             if (rows.length > 0) {
               deletedDispatchIds = rows.map((row) => String(row.id))
-              const placeholders = deletedDispatchIds.map(() => '?').join(', ')
-              // Delete worker -> federated -> dispatch atomically so partial retirement never orphans mappings.
-              db.prepare(
-                `DELETE FROM worker_dispatches WHERE dispatch_id IN (${placeholders})`
-              ).run(...deletedDispatchIds)
-              db.prepare(
-                `DELETE FROM federated_dispatches WHERE dispatch_id IN (${placeholders})`
-              ).run(...deletedDispatchIds)
-              db.prepare(`DELETE FROM dispatch_contexts WHERE id IN (${placeholders})`).run(
-                ...deletedDispatchIds
-              )
               index = rows.length < page.rows ? index + 1 : index
               break
             }
@@ -219,9 +191,6 @@ export function* retireSettledRun(
         forgetRetiringRunWrites(orchestrationDb)
         return { next: index, deletedDispatchIds }
       })
-      if (step === 'revalidate') {
-        continue
-      }
       if (!step) {
         return false
       }
@@ -231,8 +200,11 @@ export function* retireSettledRun(
       }
       next = step.next
     }
-    const commitRun = () =>
-      runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
+    yield
+    const remainingDispatchIds = runLifecycleWriteTransaction(
+      db,
+      'orchestration_run_retention',
+      () => {
         // Liveness was read before the lock; a party added since keeps the Run.
         if (
           anyPartyLive() ||
@@ -243,33 +215,24 @@ export function* retireSettledRun(
         ) {
           return undefined
         }
-        if (liveness.hasExternalHoldChange?.()) {
-          return 'revalidate' as const
-        }
+        const watermark = readRemovedWorkWatermark(db)
         const dispatchIds = db
           .prepare(DISPATCH_IDS)
           .all(runId)
           .map((row) => String(row.id))
-        const watermark = readRemovedWorkWatermark(db)
         for (const statement of RUN_DELETES) {
           db.prepare(statement).run(runId)
         }
         forgetUnownedRemovedWork(orchestrationDb, watermark)
         return dispatchIds
-      })
-    for (;;) {
-      yield 'before-delete'
-      const remainingDispatchIds = commitRun()
-      if (remainingDispatchIds === 'revalidate') {
-        continue
       }
-      if (remainingDispatchIds) {
-        orchestrationDb.hasAnyDispatchContextsCache = undefined
-        orchestrationDb.workerDockSources.forgetRun(runId, remainingDispatchIds)
-        return true
-      }
-      return false
+    )
+    if (remainingDispatchIds) {
+      orchestrationDb.hasAnyDispatchContextsCache = undefined
+      orchestrationDb.workerDockSources.forgetRun(runId, remainingDispatchIds)
+      return true
     }
+    return false
   } finally {
     unwatchRetiringRun(orchestrationDb)
   }

@@ -59,15 +59,49 @@ export type UpdaterSetupOptions = {
 }
 
 export class UpdaterSetup extends UpdaterDownloadInstall {
+  constructor(private readonly manualUpdatesOnly = false) {
+    super()
+  }
+
+  private reportManualUpdateRequired(): void {
+    this.sendStatus({
+      state: 'error',
+      message: 'Orca ADE requires a separately verified manual update.',
+      retryable: false,
+      userInitiated: true
+    })
+  }
+
+  protected override getEffectiveAutomaticUpdateMode(): AutomaticUpdateMode {
+    return this.manualUpdatesOnly ? 'off' : super.getEffectiveAutomaticUpdateMode()
+  }
+
+  protected override getAutoUpdater() {
+    if (this.manualUpdatesOnly) {
+      throw new Error('In-app updates are disabled in Orca ADE.')
+    }
+    return super.getAutoUpdater()
+  }
+
   checkForUpdates(): void {
-    this.checkForUpdatesInBackground()
+    if (!this.manualUpdatesOnly) {
+      this.checkForUpdatesInBackground()
+    }
   }
 
   checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
+    if (this.manualUpdatesOnly) {
+      this.reportManualUpdateRequired()
+      return
+    }
     super.checkForUpdatesFromMenu(options)
   }
 
   downloadUpdate(automatic = false): void {
+    if (this.manualUpdatesOnly) {
+      this.reportManualUpdateRequired()
+      return
+    }
     super.downloadUpdate(automatic)
   }
 
@@ -94,6 +128,10 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
   ): void {
+    if (this.manualUpdatesOnly) {
+      this.reportManualUpdateRequired()
+      return
+    }
     super.quitAndInstall(trigger, isCurrentTeamRestart)
   }
 
@@ -136,10 +174,16 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   }
 
   async getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {
+    if (this.manualUpdatesOnly) {
+      throw new Error('Orca ADE requires a separately verified manual update.')
+    }
     return super.getLinuxPackageInstallInstructions()
   }
 
   async showLinuxPackage(): Promise<void> {
+    if (this.manualUpdatesOnly) {
+      throw new Error('Orca ADE requires a separately verified manual update.')
+    }
     return super.showLinuxPackage()
   }
 
@@ -147,6 +191,9 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     channel: ReleaseChannel,
     options?: ReleaseBuildListOptions
   ): Promise<ReleaseBuild[]> {
+    if (this.manualUpdatesOnly) {
+      throw new Error('Orca ADE requires a separately verified manual update.')
+    }
     return super.listAvailableReleaseBuilds(channel, options)
   }
 
@@ -161,6 +208,11 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   setupAutoUpdater(mainWindow: BrowserWindow | null, opts?: UpdaterSetupOptions): void {
     // Keep direct-window callers compatible; desktop composition supplies the lifecycle getter.
     this.getMainWindow = opts?.getMainWindow ?? (mainWindow ? () => mainWindow : this.getMainWindow)
+    // ADE has no independent signed release channel yet. Do not initialize upstream feeds or monitors.
+    if (this.manualUpdatesOnly) {
+      this.updateInstallMode = opts?.installMode ?? 'interactive'
+      return
+    }
     this.onBeforeQuitCleanup = opts?.onBeforeQuit ?? null
     this.onBeforeQuitFailure = opts?.onBeforeQuitFailure ?? 'continue'
     this.persistLastUpdateCheckAt = opts?.setLastUpdateCheckAt ?? null

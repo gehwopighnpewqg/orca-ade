@@ -2,7 +2,6 @@
 // a folder also by its name, and one summary shape for every answer.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { DriveFileSummary } from '../../shared/google/google-files-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 
@@ -12,9 +11,8 @@ export const FOLDER_TYPE = 'application/vnd.google-apps.folder'
 export const DOC_TYPE = 'application/vnd.google-apps.document'
 export const SHEET_TYPE = 'application/vnd.google-apps.spreadsheet'
 export const SLIDES_TYPE = 'application/vnd.google-apps.presentation'
-export const SHORTCUT_TYPE = 'application/vnd.google-apps.shortcut'
 export const FILE_FIELDS =
-  'id,name,mimeType,modifiedTime,size,owners(displayName,emailAddress),webViewLink,parents,shortcutDetails(targetId,targetResourceKey)'
+  'id,name,mimeType,modifiedTime,size,owners(displayName,emailAddress),webViewLink,parents'
 
 export const DriveFileSchema = lazyZodSchema(() =>
   z.object({
@@ -27,10 +25,7 @@ export const DriveFileSchema = lazyZodSchema(() =>
       .array(z.object({ displayName: z.string().optional(), emailAddress: z.string().optional() }))
       .optional(),
     webViewLink: z.string().optional(),
-    parents: z.array(z.string()).optional(),
-    shortcutDetails: z
-      .object({ targetId: z.string().optional(), targetResourceKey: z.string().optional() })
-      .optional()
+    parents: z.array(z.string()).optional()
   })
 )
 export type DriveFile = z.infer<typeof DriveFileSchema>
@@ -65,7 +60,7 @@ export function requireDriveId(ref: string, what = 'file'): string {
   const id = driveIdOf(ref)
   if (!id) {
     throw new GoogleToolError(
-      `"${sliceAtCodeUnitLimit(ref.trim(), 80)}" isn't a Google ${what} id or link. \`orca drive search <words>\` finds one.`
+      `"${ref.trim().slice(0, 80)}" isn't a Google ${what} id or link. \`orca drive search <words>\` finds one.`
     )
   }
   return id
@@ -79,10 +74,8 @@ export type DriveRef = { id: string; link?: string; headers?: Record<string, str
  * every request names it.
  */
 export function requireDriveRef(ref: string): DriveRef {
-  return driveRef(requireDriveId(ref), URL.parse(ref.trim())?.searchParams.get('resourcekey'))
-}
-
-export function driveRef(id: string, key?: string | null): DriveRef {
+  const id = requireDriveId(ref)
+  const key = URL.parse(ref.trim())?.searchParams.get('resourcekey')
   return key && /^[A-Za-z0-9_-]+$/.test(key)
     ? {
         id,
@@ -163,7 +156,7 @@ export async function resolveFolder(
   return only
 }
 
-const inlineName = (name: string) => sliceAtCodeUnitLimit(name.replace(/[\r\n"]+/g, ' '), 120)
+const inlineName = (name: string) => name.replace(/[\r\n"]+/g, ' ').slice(0, 120)
 
 export function summarize(file: DriveFile): DriveFileSummary {
   const owner = file.owners?.[0]

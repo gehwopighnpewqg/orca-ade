@@ -94,14 +94,15 @@ export class AcpStructuredTurns {
   }
 
   capturePendingSend(clientMessageId: string): () => boolean {
-    const { active, steering } = this.flight
     const entry =
-      active?.send.clientMessageId === clientMessageId
-        ? active
-        : steering.find((steer) => steer.send.clientMessageId === clientMessageId)
+      this.flight.active?.send.clientMessageId === clientMessageId
+        ? this.flight.active
+        : this.flight.steering?.send.clientMessageId === clientMessageId
+          ? this.flight.steering
+          : null
     return () =>
-      entry !== undefined &&
-      (this.flight.active === entry || this.flight.waiting.has(entry)) &&
+      entry !== null &&
+      (this.flight.active === entry || this.flight.steering === entry) &&
       !this.ended
   }
 
@@ -109,22 +110,10 @@ export class AcpStructuredTurns {
     return this.flight.running
   }
 
-  /** Newest first, with the steers released into the active turn until that turn ends. Runs per
-   *  update, so it walks the lists in place. */
   requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
-    const { steering, joined, active } = this.flight
-    for (let index = steering.length + joined.length - 1; index >= -1; index -= 1) {
-      const flight =
-        index >= joined.length
-          ? steering[index - joined.length]
-          : index >= 0
-            ? joined[index]
-            : active
-      if (!flight) {
-        continue
-      }
-      const title = acpPromptRequestedRenameTitle(flight.send.prompt, availableCommands)
-      if (title !== null) {
+    for (const flight of [this.flight.steering, this.flight.active]) {
+      const title = acpPromptRequestedRenameTitle(flight?.send.prompt, availableCommands)
+      if (flight && title !== null) {
         return { requestId: flight.send.clientMessageId, title }
       }
     }
@@ -144,16 +133,8 @@ export class AcpStructuredTurns {
   get heldSends(): ReadonlySet<string> {
     return this.steers.unsettled
   }
-  /** One steer at a time, except where the agent reads every waiting steer together. */
-  get takesSteerNow(): boolean {
-    return !this.holdsSteers || this.takesPromptSteer
-  }
-  /** A send now goes straight to an agent that reads every waiting message together. */
-  get takesPromptSteer(): boolean {
-    return !this.steers.held && this.flight.canPromptSteer()
-  }
   get holdsSteers(): boolean {
-    return this.flight.steering.length > 0 || this.steers.held || this.preparingSteers > 0
+    return this.flight.steering !== null || this.steers.held || this.preparingSteers > 0
   }
   get withdrawalEpoch(): number {
     return this.withdrawals
@@ -259,9 +240,9 @@ export class AcpStructuredTurns {
     this.ended = true
     this.flight.cancelPromoted = null
     this.steers.end(reason, this.steerCancel.end())
-    const inFlight = { active: this.flight.active, steering: this.flight.waiting.take() }
+    const inFlight = { active: this.flight.active, steering: this.flight.steering }
     this.flight.active = null
-    this.flight.joined = []
+    this.flight.steering = null
     this.stopAt = null
     this.stopCancel = null
     settleAcpEndedTurns(this.deps, this.steers, inFlight, reason, cause)

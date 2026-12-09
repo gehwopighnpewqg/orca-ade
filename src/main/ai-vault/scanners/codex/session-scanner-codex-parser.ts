@@ -73,7 +73,7 @@ export async function parseCodexSessionFile(
     input.destroy()
   }
 }
-export type CodexSessionParseState = {
+type CodexSessionParseState = {
   accumulator: SessionAccumulator
   previousTotals: CodexUsageSnapshot | null
   // Non-user origin excludes worker and internal transcripts stored alongside user sessions.
@@ -83,7 +83,7 @@ export type CodexSessionParseState = {
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
 }
-export function createCodexParseState(
+function createCodexParseState(
   file: FileWithMtime,
   messages?: TranscriptMessageSink
 ): CodexSessionParseState {
@@ -101,7 +101,7 @@ export function createCodexParseState(
     titleSource: null
   }
 }
-export function cloneCodexParseState(state: CodexSessionParseState): CodexSessionParseState {
+function cloneCodexParseState(state: CodexSessionParseState): CodexSessionParseState {
   return {
     // previousTotals snapshots are replaced, never mutated, so sharing is safe.
     ...state,
@@ -249,7 +249,19 @@ async function finalizeCodexParseState(
   })
 }
 
-export function codexResumeStateFromParseState(
+export function createCodexSessionResumeState(
+  file: FileWithMtime,
+  codexHome: string | null,
+  messages?: TranscriptMessageSink
+): ResumableSessionParseState {
+  return codexResumeStateFromParseState(
+    createCodexParseState(file, messages),
+    codexHome,
+    (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
+  )
+}
+
+function codexResumeStateFromParseState(
   state: CodexSessionParseState,
   codexHome: string | null,
   titleReader: (sessionId: string) => Promise<string | null>

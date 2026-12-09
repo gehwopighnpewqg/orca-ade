@@ -16,10 +16,7 @@ export async function readClipboardNativeImage(
     ...new Set([
       'image/png',
       ...imageTypes,
-      // Some screenshots leave image/png empty and keep the bytes under the legacy PNG type.
-      ...(process.platform === 'darwin'
-        ? ['public.png', 'Apple PNG pasteboard type', 'public.tiff']
-        : [])
+      ...(process.platform === 'darwin' ? ['public.png', 'public.tiff'] : [])
     ])
   ]
   for (const format of formats) {

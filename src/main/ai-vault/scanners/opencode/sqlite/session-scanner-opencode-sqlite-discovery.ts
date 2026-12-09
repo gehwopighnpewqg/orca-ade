@@ -50,7 +50,7 @@ export async function discoverStandaloneSqliteSessions(
     return empty
   }
   const dbIssues: AiVaultScanIssue[] = []
-  const skipRecent = scopeOnlyScan(options)
+  const skipRecent = agent === 'devin' && scopeOnlyScan(options)
   const list = (scopePaths?: readonly string[]) =>
     listForHost({
       agent,
@@ -114,12 +114,10 @@ export async function discoverOpenCodeSessions(args: {
   limitPerAgent: number
   issues: AiVaultScanIssue[]
   scopePaths?: readonly string[]
-  scopeOnly?: boolean
   statCache?: AiVaultScanOptions['statCache']
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
   const walksScope = scopeWalksAgentFiles('opencode', args.scopePaths)
-  const skipRecent = scopeOnlyScan(args)
   // Beta databases hold only v2 sessions, so v1 listings skip them.
   const v1DbPaths = args.dbPaths.filter((path) => !isOpenCodeV2DatabaseName(basename(path)))
   const listSqlite = (scopePaths?: readonly string[]) =>
@@ -144,7 +142,7 @@ export async function discoverOpenCodeSessions(args: {
     await Promise.all([
       legacyDiscovery,
       legacyDiscovery.then((legacy) => storedLegacySessionIds(args.dbPaths, legacy, args.signal)),
-      skipRecent ? [] : listSqlite(),
+      listSqlite(),
       walksScope ? listSqlite(args.scopePaths) : undefined,
       args.opencode2Discovery
     ])

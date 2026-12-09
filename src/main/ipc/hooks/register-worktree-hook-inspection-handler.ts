@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   getRepoDialableSshTargetId,
@@ -14,8 +15,8 @@ import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 
 export function registerWorktreeHookInspectionHandler(
-  context: Pick<WorktreeIpcContext, 'store'>,
-  ipc: IpcHandleRegistrar
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const { store } = context
 

@@ -6,16 +6,14 @@ import type * as Chunks from '../runs/native-chat-restart-continuation-chunks'
 import { startRestartContinue } from './native-chat-restart-action-turn'
 
 const sent: string[][] = []
-const replies: ((result: RestartContinuationBatchResult) => void)[] = []
-/** Answers the oldest action still waiting for its reply. */
-const reply = (result: RestartContinuationBatchResult): void => replies.shift()?.(result)
+let reply: (result: RestartContinuationBatchResult) => void = () => {}
 
 vi.mock('../runs/native-chat-restart-continuation-chunks', async (actual) => ({
   ...(await actual<typeof Chunks>()),
   continueRestartChunks: (_target: unknown, ids: readonly string[]) => {
     sent.push([...ids])
     return new Promise<RestartContinuationBatchResult>((resolve) => {
-      replies.push(resolve)
+      reply = resolve
     })
   }
 }))
@@ -74,18 +72,17 @@ async function occurrence() {
 
 beforeEach(() => {
   sent.length = 0
-  replies.length = 0
   dismissed.length = 0
   offered = [chat('a'), chat('b'), chat('failed')]
 })
 
-it('sends a chat once when Retry is activated again before it settles, and another beside it', async () => {
+it('sends once when Retry is activated again before the first action settles', async () => {
   const store = await occurrence()
   void store.continueNativeChatRestartOffer(['failed'])
   void store.continueNativeChatRestartOffer(['failed'])
   void store.continueNativeChatRestartOffer(['b'])
 
-  expect(sent).toEqual([['failed'], ['b']])
+  expect(sent).toEqual([['failed']])
   store.dispose()
 })
 
@@ -241,33 +238,21 @@ it('reports a Resume refused while a dismissal holds the turn with no running ro
   store.dispose()
 })
 
-it("accepts a chat's Resume once, and another chat's beside it while the first is in flight", async () => {
+it('accepts an idle Resume exactly once and refuses another while it is in flight', async () => {
   const store = await occurrence()
   expect(startRestartContinue(store, ['a'])).toBe('accepted')
   expect(sent).toEqual([['a']])
   expect(startRestartContinue(store, ['a'])).toBe('busy')
-  expect(startRestartContinue(store, ['b'])).toBe('accepted')
   expect(startRestartContinue(store, ['b'])).toBe('busy')
-  expect(sent).toEqual([['a'], ['b']])
+  expect(sent).toEqual([['a']])
   reply({
     attempted: ['a'],
     continued: [{ sessionId: 'a', outcome: 'continued' }],
     skipped: new Set()
   })
-  await Promise.resolve()
-  expect(store.getNativeChatRestartRun()?.inFlight).toBe(true)
-  reply({
-    attempted: ['b'],
-    continued: [{ sessionId: 'b', outcome: 'continued' }],
-    skipped: new Set()
-  })
-  await vi.waitFor(() => expect(store.getNativeChatRestartRun()?.inFlight).toBe(false))
-  expect(store.getNativeChatRestartRun()?.continued).toEqual([
-    { sessionId: 'a', outcome: 'continued' },
-    { sessionId: 'b', outcome: 'continued' }
-  ])
+  await vi.waitFor(() => expect(store.getNativeChatRestartRun()?.inFlight).toBeFalsy())
   expect(startRestartContinue(store, ['b'])).toBe('accepted')
-  expect(sent).toEqual([['a'], ['b'], ['b']])
+  expect(sent).toEqual([['a'], ['b']])
   reply({ attempted: ['b'], continued: [], skipped: new Set() })
   store.dispose()
 })

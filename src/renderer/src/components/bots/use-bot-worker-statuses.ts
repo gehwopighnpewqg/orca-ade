@@ -43,12 +43,8 @@ export function selectStampedBotWorktrees(state: AppState): readonly Worktree[] 
     return cachedStamped.rows
   }
   const next = [
-    ...getIndexedAllWorktrees(byRepo).filter((worktree) =>
-      Boolean(worktree.botOwner && !worktree.botOwner.released)
-    ),
-    ...folders.flatMap((folder) =>
-      folder.botOwner && !folder.botOwner.released ? [getFolderWorkspaceWorktree(folder)] : []
-    )
+    ...getIndexedAllWorktrees(byRepo).filter((worktree) => Boolean(worktree.botOwner)),
+    ...folders.flatMap((folder) => (folder.botOwner ? [getFolderWorkspaceWorktree(folder)] : []))
   ]
   const prev = cachedStamped?.rows
   const rows =

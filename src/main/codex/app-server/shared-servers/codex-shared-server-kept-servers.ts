@@ -72,7 +72,7 @@ export class CodexKeptServers {
       }
       let relay: KeptProviderRelay | null
       try {
-        relay = await codexPooledRunGate(sessionId, { requireTreeCloseProof: true })
+        relay = await codexPooledRunGate(sessionId)
       } catch {
         return { kind: 'unreachable' }
       }
@@ -93,7 +93,7 @@ export class CodexKeptServers {
     } catch (error) {
       if (error instanceof KeptProviderRelayEndedError) {
         try {
-          const current = await codexPooledRunGate(sessionId, { requireTreeCloseProof: true })
+          const current = await codexPooledRunGate(sessionId)
           if (!current) {
             return { kind: 'ended' }
           }

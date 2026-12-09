@@ -17,11 +17,7 @@ export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
 const CATALOG_ENV =
   /^(OPENAI|CODEX|ANTHROPIC|CLAUDE|OPENCODE|PI|GROK|XAI|GEMINI|GOOGLE|AWS|AZURE|ANTIGRAVITY|AGY)_|_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT)$/i
 
-async function fileStamp(
-  path: string,
-  byContent = false,
-  onBytes?: (bytes: Buffer) => void
-): Promise<unknown> {
+async function fileStamp(path: string, byContent = false): Promise<unknown> {
   try {
     const target = await realpath(path)
     if (!byContent) {
@@ -42,7 +38,6 @@ async function fileStamp(
       // A launch may atomically rewrite settings with identical bytes; a new inode or time with the
       // same bytes must not look like a change, or every probe would expire its own listing.
       const bytes = await readLocalFileBounded(handle, MAX_HASHED_CONFIG_BYTES, info.size)
-      onBytes?.(bytes)
       const digest = createHash('sha256').update(bytes).digest('hex')
       return [target, 'sha256', digest]
     } catch {
@@ -64,7 +59,6 @@ export async function agentModelCatalogInputStamp(input: {
   env: NodeJS.ProcessEnv
   configFiles?: readonly string[]
   credentialFiles?: readonly string[]
-  onConfigFileRead?: (file: string, bytes: Buffer) => void
 }): Promise<string> {
   const pathEnv = input.env.PATH ?? input.env.Path ?? ''
   let executable = resolve(input.cwd, input.command)
@@ -96,13 +90,7 @@ export async function agentModelCatalogInputStamp(input: {
         input.prefixArgs ?? [],
         env,
         await Promise.all(
-          (input.configFiles ?? []).map((file) =>
-            fileStamp(
-              resolve(input.cwd, file),
-              true,
-              input.onConfigFileRead ? (bytes) => input.onConfigFileRead!(file, bytes) : undefined
-            )
-          )
+          (input.configFiles ?? []).map((file) => fileStamp(resolve(input.cwd, file), true))
         ),
         await Promise.all(
           (input.credentialFiles ?? []).map((file) => fileStamp(resolve(input.cwd, file)))

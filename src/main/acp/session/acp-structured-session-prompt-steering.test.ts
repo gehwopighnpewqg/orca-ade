@@ -259,48 +259,38 @@ describe('ACP concurrent session/prompt steering', () => {
     await chat.rig.send('Second.').result
     const second = await chat.request(PROMPT, 1)
     chat.agent.reply(chat.first, { stopReason: 'end_turn' })
-    // Sent at once; the agent answers the earlier one and reads both at its next step.
     await chat.rig.send('Third.').result
-    const third = await chat.request(PROMPT, 2)
-    chat.agent.reply(second, { stopReason: 'end_turn' })
     chat.say('First reply.')
     chat.endReply()
-    const waiting = ['Keep working.', 'Second. (unread)', 'Third. (unread)', 'First reply.']
-    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(waiting))
+    await vi.waitFor(async () =>
+      expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (unread)', 'First reply.'])
+    )
 
-    chat.say('One reply to both.')
-    const read = ['Keep working.', 'First reply.', 'Second.', 'Third.', 'One reply to both.']
-    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
-
-    chat.endReply()
-    chat.agent.reply(third, { stopReason: 'end_turn' })
-    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
-  })
-
-  it('keeps every waiting message where sent when stopped', async () => {
-    const chat = await openAntigravityChat()
-    await chat.rig.send('Second.').result
-    const second = await chat.request(PROMPT, 1)
-    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
-    await chat.rig.send('Third.').result
+    chat.say('Second reply.')
     const third = await chat.request(PROMPT, 2)
     chat.agent.reply(second, { stopReason: 'end_turn' })
-    chat.say('First reply.')
     await vi.waitFor(async () =>
       expect(await chat.drawn()).toEqual([
         'Keep working.',
-        'Second. (unread)',
-        'Third. (unread)',
-        'First reply.'
+        'First reply.',
+        'Second.',
+        'Second reply.',
+        'Third. (unread)'
       ])
     )
 
-    const stop = chat.rig.stop()
-    await chat.request(CANCEL)
-    chat.agent.reply(third, { stopReason: 'cancelled' })
-    expect(await stop).toMatchObject({ ok: true })
+    chat.endReply()
+    chat.say('Third reply.')
+    chat.agent.reply(third, { stopReason: 'end_turn' })
     await vi.waitFor(async () =>
-      expect(await chat.drawn()).toEqual(['Keep working.', 'Second.', 'Third.', 'First reply.'])
+      expect(await chat.drawn()).toEqual([
+        'Keep working.',
+        'First reply.',
+        'Second.',
+        'Second reply.',
+        'Third.',
+        'Third reply.'
+      ])
     )
   })
 
@@ -332,7 +322,7 @@ describe('ACP concurrent session/prompt steering', () => {
     expect(await chat.drawn()).toEqual(unmarked)
   })
 
-  it('injects Antigravity orchestration mail via concurrent session/prompt without cancel, a second mail at once', async () => {
+  it('injects Antigravity orchestration mail via concurrent session/prompt without cancel and gates a second mail until promotion', async () => {
     const chat = await openAntigravityChat()
     const firstMail = await chat.mail()
     const steer1 = await chat.request(PROMPT, 1)
@@ -340,10 +330,16 @@ describe('ACP concurrent session/prompt steering', () => {
       sessionId: SESSION,
       prompt: [{ type: 'text', text: MAIL_TEXT }]
     })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
 
-    // The agent reads every waiting message together, so a second mail goes out at once.
+    // A second mail waits in the host queue while the first concurrent steer is still in flight.
     const secondMailText = 'Follow-up coordinator instructions.'
     const secondMail = await chat.mail(secondMailText)
+    expect(await chat.submissions(secondMail)).toEqual([])
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
+
+    // When the first turn yields, steer 1 promotes and the host immediately injects steer 2.
+    await chat.finish()
     const steer2 = await chat.request(PROMPT, 2)
     expect(steer2.params).toEqual({
       sessionId: SESSION,
@@ -351,7 +347,6 @@ describe('ACP concurrent session/prompt steering', () => {
     })
     expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
 
-    await chat.finish()
     chat.agent.reply(steer1, { stopReason: 'end_turn' })
     chat.agent.reply(steer2, { stopReason: 'end_turn' })
     await eventually(async () => {

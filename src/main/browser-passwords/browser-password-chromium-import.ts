@@ -1,3 +1,4 @@
+import { EXTERNAL_BROWSER_IMPORT_DISABLED, externalBrowserImportAllowed } from '../browser/import/ade-browser-import-policy'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -26,6 +27,7 @@ const CHROME_EPOCH_OFFSET_MS = 11_644_473_600_000n
 const HTML_FORM_SCHEME = 0
 
 export type ChromiumBrowserPasswordsFailureReason =
+  | 'disabled'
   | 'unsupported-browser'
   | 'invalid-profile'
   | 'not-found'
@@ -170,6 +172,9 @@ export async function readChromiumBrowserPasswords(input: {
   profileDirectory: string
   getKey?: () => Promise<EncryptionKeyResult | null>
 }): Promise<ChromiumBrowserPasswordsResult> {
+  if (!externalBrowserImportAllowed()) {
+    return { ok: false, reason: 'disabled', message: EXTERNAL_BROWSER_IMPORT_DISABLED }
+  }
   const def = CHROMIUM_BROWSERS.find((browser) => browser.family === input.browserFamily)
   const root = def ? browserRootPath(def) : null
   if (!def || !root) {

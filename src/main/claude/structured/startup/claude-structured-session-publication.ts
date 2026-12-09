@@ -26,10 +26,7 @@ import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
-import {
-  claudeCustomHeadersCarryCredential,
-  isClaudeNoLoginStartFailure
-} from './claude-structured-init-proof'
+import { isClaudeNoLoginStartFailure } from './claude-structured-init-proof'
 
 export function claudeSessionInitialization(input: {
   launch: ClaudeStructuredLaunch
@@ -43,9 +40,6 @@ export function claudeSessionInitialization(input: {
   requestTimeoutMs: number | undefined
 }): ClaudeSession['initialization'] {
   const { launch, proof, contextActivity, onLateRefusal, startup, naming, connection } = input
-  const launchSendsCustomAuthHeader = claudeCustomHeadersCarryCredential(
-    launch.env?.ANTHROPIC_CUSTOM_HEADERS
-  )
   const facts = naming
     ? readClaudeStartupFacts({
         connection,
@@ -54,7 +48,6 @@ export function claudeSessionInitialization(input: {
         providerSessionId: launch.providerSessionId,
         resumesTranscript: launch.resumesTranscript,
         account: launch.account,
-        launchSendsCustomAuthHeader,
         emit: input.emit,
         requestTimeoutMs: input.requestTimeoutMs
       })
@@ -83,7 +76,6 @@ export function claudeSessionInitialization(input: {
     proof,
     ...(facts ? { facts } : {}),
     account: launch.account,
-    launchSendsCustomAuthHeader,
     ...(launch.accountRecipe ? { accountRecipe: launch.accountRecipe } : {}),
     resumesTranscript: launch.resumesTranscript,
     claudeConfigDir: launch.claudeConfigDir,

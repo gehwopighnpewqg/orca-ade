@@ -78,13 +78,11 @@ export function journalDomainResolvedInputEligibility(
 
 /** Claude and Codex take every waiting message in at their next step, so other agents' messages
  *  the agent has not taken in yet never hold the next mail card, up to a bound below the smallest
- *  provider's limit on sends awaiting their echo. An agent that takes any send now while others
- *  are unread lets a person's sends join too. */
-function owedSendsJoin(owed: readonly AgentJournalSubmission[], anySender: boolean): boolean {
+ *  provider's limit on sends awaiting their echo. */
+function owedSendsAreFromAgents(owed: readonly AgentJournalSubmission[]): boolean {
   return (
     owed.length < MAX_OWED_MAIL_STEERS &&
-    (anySender ||
-      owed.every((send) => send.source?.kind === 'agent' && send.queuedMessageId !== undefined))
+    owed.every((send) => send.source?.kind === 'agent' && send.queuedMessageId !== undefined)
   )
 }
 
@@ -97,8 +95,7 @@ export function selectJournalEligibleQueueCard(
   resolved?: Omit<ReturnType<typeof journalDomainInputEligibility>, 'work'>,
   childAcceptsInput = true,
   mailJoinsTurn = true,
-  picks?: JournalQueuePicks,
-  takesSendNow = false
+  picks?: JournalQueuePicks
 ): JournalDomainQueuePick & { steer: boolean; command: boolean } {
   const state = resolved ?? journalDomainInputEligibility(scope, authority)
   const none = { kind: 'selected' as const, card: null, steer: false, command: false }
@@ -106,10 +103,9 @@ export function selectJournalEligibleQueueCard(
   if (state.blocked || state.prompts.length > 0 || state.pending || (steer && !allowSteer)) {
     return none
   }
-  const owed = state.handover.length > 0
-  const mailOnly = owed && !takesSendNow
+  const mailOnly = state.handover.length > 0
   // Earlier mail used to stop selection here; a child that cannot take input yet still does.
-  if (owed && !(steer && childAcceptsInput && owedSendsJoin(state.handover, takesSendNow))) {
+  if (mailOnly && !(steer && childAcceptsInput && owedSendsAreFromAgents(state.handover))) {
     return none
   }
   return {

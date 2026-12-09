@@ -1,7 +1,6 @@
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 // Native resume requires provider conversation lookup, unlike terminal resume's PTY-hosting gate.
 
-import { isGrokLegacySummaryPath } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isWslStoredAiVaultSessionFile } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
 import {
   createNormalizedPathInsideOrEqualMatcher,
@@ -89,12 +88,7 @@ export function resolveAiVaultSessionResumeInChatEligibility(args: {
   structuredRouteAvailable: boolean
 }): AiVaultResumeInChatEligibility {
   const { session } = args
-  if (
-    isAntigravityReferenceSession(session) ||
-    !adoptsCliConversations(session.agent) ||
-    // Grok adoption reads only the legacy sessions/ store.
-    (session.agent === 'grok' && !isGrokLegacySummaryPath(session.filePath))
-  ) {
+  if (isAntigravityReferenceSession(session) || !adoptsCliConversations(session.agent)) {
     return { available: false, reason: 'agent' }
   }
   // Already-adopted rows reopen their owner; a second adoption would conflict.

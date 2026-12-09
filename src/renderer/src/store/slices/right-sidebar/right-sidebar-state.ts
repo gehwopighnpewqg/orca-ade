@@ -12,8 +12,6 @@ let lastFileSearchRevision = 0
 
 export type RightSidebarState = {
   rightSidebarOpen: boolean
-  /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
-  rightSidebarOpenBeforeBots: boolean | null
   rightSidebarWidth: number
   rightSidebarTab: ActiveRightSidebarTab
   rightSidebarExplorerView: RightSidebarExplorerView
@@ -52,7 +50,6 @@ export type RightSidebarState = {
 export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightSidebarState {
   return {
     rightSidebarOpen: false,
-    rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
     rightSidebarTab: 'explorer',
     rightSidebarExplorerView: 'files',

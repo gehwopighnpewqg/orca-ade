@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdir } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
-import { lock } from '../../../src/shared/filesystem/file-lock.ts'
+import { lock } from 'proper-lockfile'
 import { runProcess } from '@orca/process-host'
 
 export async function reclaimWorktreeSpace({

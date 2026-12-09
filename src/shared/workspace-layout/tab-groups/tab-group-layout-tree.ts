@@ -1,4 +1,4 @@
-import type { TabGroupLayoutNode, TabGroupSplitDirection } from './tab-types'
+import type { TabGroupLayoutNode } from './tab-types'
 
 export function buildSplitNode(
   existingGroupId: string,
@@ -57,45 +57,19 @@ function findFirstLeaf(root: TabGroupLayoutNode): string {
   return root.type === 'leaf' ? root.groupId : findFirstLeaf(root.first)
 }
 
-type LeafPlacement = {
-  sibling: TabGroupLayoutNode
-  direction: TabGroupSplitDirection
-  isFirst: boolean
-}
-
-function findLeafPlacement(root: TabGroupLayoutNode, groupId: string): LeafPlacement | null {
+export function findSiblingGroupId(root: TabGroupLayoutNode, targetGroupId: string): string | null {
   if (root.type === 'leaf') {
     return null
   }
-  if (root.first.type === 'leaf' && root.first.groupId === groupId) {
-    return { sibling: root.second, direction: root.direction, isFirst: true }
+  if (root.first.type === 'leaf' && root.first.groupId === targetGroupId) {
+    return root.second.type === 'leaf' ? root.second.groupId : findFirstLeaf(root.second)
   }
-  if (root.second.type === 'leaf' && root.second.groupId === groupId) {
-    return { sibling: root.first, direction: root.direction, isFirst: false }
+  if (root.second.type === 'leaf' && root.second.groupId === targetGroupId) {
+    return root.first.type === 'leaf' ? root.first.groupId : findFirstLeaf(root.first)
   }
-  return findLeafPlacement(root.first, groupId) ?? findLeafPlacement(root.second, groupId)
-}
-
-export function findSiblingGroupId(root: TabGroupLayoutNode, targetGroupId: string): string | null {
-  const placement = findLeafPlacement(root, targetGroupId)
-  return placement ? findFirstLeaf(placement.sibling) : null
-}
-
-/** The group to focus once `closedGroupId` closes: the sibling leaf touching the freed edge, as panes do. */
-export function findClosedGroupSuccessorId(
-  root: TabGroupLayoutNode,
-  closedGroupId: string
-): string | null {
-  const placement = findLeafPlacement(root, closedGroupId)
-  if (!placement) {
-    return null
-  }
-  let node = placement.sibling
-  while (node.type === 'split') {
-    // Why: an orthogonal split touches the closed edge with every child; reading order breaks the tie.
-    node = node.direction === placement.direction && !placement.isFirst ? node.second : node.first
-  }
-  return node.groupId
+  return (
+    findSiblingGroupId(root.first, targetGroupId) ?? findSiblingGroupId(root.second, targetGroupId)
+  )
 }
 
 export function removeGroupLayoutLeaf(
@@ -168,9 +142,7 @@ export function collapseWorktreeGroupLayout<A extends string | undefined>(
     layout: removeGroupLayoutLeaf(currentLayout, groupId),
     activeGroupId:
       currentActiveGroupId === undefined || currentActiveGroupId === groupId
-        ? (findClosedGroupSuccessorId(currentLayout, groupId) ??
-          fallbackGroupId ??
-          currentActiveGroupId)
+        ? (findSiblingGroupId(currentLayout, groupId) ?? fallbackGroupId ?? currentActiveGroupId)
         : currentActiveGroupId
   }
 }

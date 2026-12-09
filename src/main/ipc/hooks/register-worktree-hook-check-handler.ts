@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   getRepoDialableSshTargetId,
@@ -13,8 +14,8 @@ import { readCreateSourceSetupHooks } from '../../workspace-hooks/create-source-
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
 export function registerWorktreeHookCheckHandler(
-  context: Pick<WorktreeIpcContext, 'store' | 'runtime'>,
-  ipc: IpcHandleRegistrar
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const { store, runtime } = context
 

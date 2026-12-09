@@ -52,7 +52,6 @@ export async function readOrProbeEffectiveUpstreamStatus(
     cacheKey,
     worktreePath,
     branchName,
-    writeGeneration,
     options,
     bypassCache
   ).then((result) => {
@@ -82,7 +81,6 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   cacheKey: string,
   worktreePath: string,
   branchName: string,
-  writeGeneration: number,
   options: GitRuntimeOptions = {},
   bypassCache = false
 ): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
@@ -107,12 +105,7 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
     }
   }
   const result = await probeEffectiveUpstreamStatus(worktreePath, branchName, options)
-  // A Fetch during the probe bumps the generation; its refs may resolve a different name.
-  if (
-    result.status.hasUpstream &&
-    result.status.upstreamName &&
-    getEffectiveUpstreamStatusWriteGeneration(cacheKey) === writeGeneration
-  ) {
+  if (result.status.hasUpstream && result.status.upstreamName) {
     resolvedUpstreamNameCache.set(cacheKey, {
       upstreamName: result.status.upstreamName,
       expiresAt: Date.now() + RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS

@@ -21,8 +21,6 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ApiKeyFileUnreadableError } from '../../credentials/api-key-file-unreadable-error'
-import type { CredentialWatchedProvider } from './credential-change-fingerprint'
-import { getHostKimiHome } from '../../kimi/kimi-runtime-home'
 
 const CODEX_RESET_REFRESH_RETRIES = 3
 const CODEX_RESET_REFRESH_DELAY_MS = 250
@@ -69,47 +67,13 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
         }
   }
 
-  protected watchHostCredential(
-    provider: CredentialWatchedProvider,
-    runtime: 'host' | 'wsl',
-    homeOrConfigDir: string | null | undefined,
-    signal?: AbortSignal
-  ): Promise<void> {
-    return this.credentialChangeWatcher.watchHost(provider, runtime, homeOrConfigDir, signal)
-  }
-
-  protected clearAccountObservationState(provider: 'claude' | 'codex'): void {
-    this.usageReadingAccounts[provider] = undefined
-    this.credentialChangeWatcher.clear(provider)
-    if (provider === 'claude') {
-      this.lastClaudeAuthSnapshot = null
-      this.liveClaudeUsage = null
-    }
-  }
-
-  protected trackWatchedProviderSettlement(
-    provider: CredentialWatchedProvider,
-    reading: ProviderRateLimits
-  ): void {
-    this.trackActiveFailureStreak(provider, reading)
-    if (reading.status === 'ok') {
-      this.credentialChangeWatcher.clear(provider)
-    }
-  }
-
   // WSL home resolution probes wsl.exe; chain it so other providers start immediately.
-  protected async fetchKimiWithResolvedHome(signal?: AbortSignal): Promise<ProviderRateLimits> {
+  protected async fetchKimiWithResolvedHome(): Promise<ProviderRateLimits> {
     const [home, { fetchKimiRateLimits }] = await Promise.all([
       this.kimiHomeResolver?.(),
       import('../providers/kimi/kimi-fetcher')
     ])
-    const resolvedHome = home ?? {
-      runtime: 'host' as const,
-      wslDistro: null,
-      path: getHostKimiHome()
-    }
-    await this.watchHostCredential('kimi', resolvedHome.runtime, resolvedHome.path, signal)
-    return fetchKimiRateLimits({ home, signal })
+    return fetchKimiRateLimits({ home })
   }
 
   protected isSameCodexTarget(

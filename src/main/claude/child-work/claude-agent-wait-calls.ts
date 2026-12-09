@@ -1,38 +1,27 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import {
-  ORCA_ORCHESTRATION_WAIT_COMMAND,
-  ORCA_ORCHESTRATION_WORKER_START_COMMAND,
-  runsOrcaOrchestrationWait
-} from '../../../shared/cli/orca-cli-invocations'
-import { isOrcaWorkerStartTool } from '../background-tasks/claude-background-task-row-writer'
+import { runsOrcaOrchestrationWait } from '../../../shared/cli/orca-cli-invocations'
 import {
   claudeRecord,
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 
-/** Bash calls for `orca orchestration check --wait` or `worker-start`, by tool_use_id, until their task starts. */
+/** Bash calls that block on `orca orchestration check --wait`, by tool_use_id, until their background task starts. */
 export class ClaudeAgentWaitCalls {
-  // A foreground call never starts a task (or is moved to the background later), so bound what waits for one.
-  private readonly pending = new BoundedMap<string, string>({ maxEntries: 256 })
+  // A foreground wait never starts a task (or is moved to the background later), so bound what waits for one.
+  private readonly pending = new BoundedMap<string, true>({ maxEntries: 256 })
 
   observe(message: Record<string, unknown>): void {
     const envelope = readClaudeMessageEnvelope(message)
     for (const tool of envelope ? claudeToolUses(envelope) : []) {
       if (runsOrcaOrchestrationWait(claudeRecord(tool.input)?.command)) {
-        this.pending.set(tool.id, ORCA_ORCHESTRATION_WAIT_COMMAND)
-      } else if (isOrcaWorkerStartTool(tool.name, tool.input)) {
-        this.pending.set(tool.id, ORCA_ORCHESTRATION_WORKER_START_COMMAND)
+        this.pending.set(tool.id, true)
       }
     }
   }
 
-  take(toolUseId: string | undefined): string | undefined {
-    const command = toolUseId === undefined ? undefined : this.pending.get(toolUseId)
-    if (command !== undefined) {
-      this.pending.delete(toolUseId!)
-    }
-    return command
+  take(toolUseId: string | undefined): boolean {
+    return toolUseId !== undefined && this.pending.delete(toolUseId)
   }
 
   clear(): void {

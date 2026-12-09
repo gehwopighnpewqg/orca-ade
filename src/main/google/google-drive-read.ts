@@ -10,14 +10,12 @@ import {
   DRIVE,
   type DriveFile,
   type DriveRef,
-  driveRef,
   EXPORTS,
   fileUrl,
   FOLDER_TYPE,
   getDriveFile,
   requireDriveRef,
   SHEET_TYPE,
-  SHORTCUT_TYPE,
   SLIDES_TYPE,
   summarize
 } from './google-drive-files'
@@ -39,20 +37,6 @@ function mediaUrl(id: string): string {
   const url = fileUrl(id)
   url.searchParams.set('alt', 'media')
   return url.toString()
-}
-
-/** The file whose content `ref` names: for a shortcut, its target, one hop as Drive resolves it. */
-async function contentFile(
-  api: GoogleApi,
-  ref: DriveRef
-): Promise<{ file: DriveFile; ref: DriveRef }> {
-  const file = await getDriveFile(api, ref.id, ref.headers)
-  const targetId = file.mimeType === SHORTCUT_TYPE ? file.shortcutDetails?.targetId : undefined
-  if (!targetId) {
-    return { file, ref }
-  }
-  const target = driveRef(targetId, file.shortcutDetails?.targetResourceKey)
-  return { file: await getDriveFile(api, target.id, target.headers), ref: target }
 }
 
 /** Plain-text uploads keep their original bytes; a BOM declares their Unicode encoding. */
@@ -119,7 +103,8 @@ export async function readDrive(
   api: GoogleApi,
   args: { ref: string; offset?: number }
 ): Promise<DriveReadView> {
-  const { file, ref } = await contentFile(api, requireDriveRef(args.ref))
+  const ref = requireDriveRef(args.ref)
+  const file = await getDriveFile(api, ref.id, ref.headers)
   const { text, source } = await cachedFileText(
     {
       account: api.email,
@@ -149,10 +134,8 @@ export async function readDrive(
 }
 
 export async function downloadDrive(api: GoogleApi, ref: string): Promise<DriveDownload> {
-  const {
-    file,
-    ref: { headers }
-  } = await contentFile(api, requireDriveRef(ref))
+  const { id, headers } = requireDriveRef(ref)
+  const file = await getDriveFile(api, id, headers)
   const exported = EXPORTS[file.mimeType]
   if (!exported && file.mimeType.startsWith('application/vnd.google-apps.')) {
     throw new GoogleToolError(`Google can't save a ${file.mimeType} file as a download.`)

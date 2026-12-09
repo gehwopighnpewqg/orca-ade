@@ -26,8 +26,7 @@ export function openMatchResult(params: {
       runtimeEnvironmentId: string | null
     },
     options: { suppressActiveRuntimeFallback: boolean }
-  ) => string
-  setMarkdownViewMode: (fileId: string, mode: 'source') => void
+  ) => void
   setPendingEditorReveal: (
     reveal: {
       filePath: string
@@ -45,7 +44,6 @@ export function openMatchResult(params: {
     fileResult,
     match,
     openFile,
-    setMarkdownViewMode,
     setPendingEditorReveal,
     revealRafRef,
     revealInnerRafRef
@@ -55,24 +53,19 @@ export function openMatchResult(params: {
     return
   }
 
-  const language = detectLanguage(fileResult.relativePath)
-  const fileId = openFile(
+  openFile(
     {
       filePath: fileResult.filePath,
       relativePath: fileResult.relativePath,
       worktreeId: resultOwner.worktreeId,
       runtimeEnvironmentId: resultOwner.runtimeEnvironmentId,
-      language,
+      language: detectLanguage(fileResult.relativePath),
       mode: 'edit'
     },
     {
       suppressActiveRuntimeFallback: resultOwner.runtimeEnvironmentId === null
     }
   )
-  if (language === 'markdown') {
-    // Why: rich Markdown has no line-based reveal consumer; the match line must mount Monaco.
-    setMarkdownViewMode(fileId, 'source')
-  }
 
   cancelRevealFrame(revealRafRef)
   cancelRevealFrame(revealInnerRafRef)

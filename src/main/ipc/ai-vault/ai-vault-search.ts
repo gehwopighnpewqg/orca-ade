@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -58,8 +59,8 @@ const scopeSchema = lazyZodSchema(() => z.string().min(1).optional())
 let handlerOptions: AiVaultSearchHandlerOptions = {}
 
 export function registerAiVaultSearchHandlers(
-  options: AiVaultSearchHandlerOptions,
-  ipc: IpcHandleRegistrar
+  options: AiVaultSearchHandlerOptions = {},
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   handlerOptions = options
   // Async so a refused scope reaches the renderer as a rejection, like every other parse failure.

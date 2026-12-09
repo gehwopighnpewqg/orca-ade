@@ -53,7 +53,8 @@ import {
   type MobileRelayPairingProvider,
   type OrcaRuntimeRpcServerOptions,
   type PairingOfferUnavailable,
-  DEFAULT_WS_PORT
+  DEFAULT_WS_PORT,
+  WS_BIND_HOST_LOOPBACK
 } from './runtime-rpc-pairing-types'
 import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import { DeclaredDesktopClients } from './pairing/declared-desktop-clients'
@@ -201,7 +202,7 @@ export class RuntimeRpcState {
     this.preferPinnedWsPort = preferPinnedWsPort
     this.requirePinnedWsPort = requirePinnedWsPort
     this.exposeNetworkByDefault = exposeNetworkByDefault
-    this.pinnedBindHost = pinnedBindHost ?? null
+    this.pinnedBindHost = platform === 'win32' ? WS_BIND_HOST_LOOPBACK : (pinnedBindHost ?? null)
     this.serveNetworkSources = serveNetworkSources ?? null
     this.onRemoteRuntimeClientReady = onRemoteRuntimeClientReady
     this.webClientRoot = webClientRoot

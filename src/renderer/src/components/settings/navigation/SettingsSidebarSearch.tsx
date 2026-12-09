@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type RefObject } from 'react'
+import { useState, type KeyboardEvent, type RefObject, type UIEvent } from 'react'
 import { Search, X } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -21,6 +21,7 @@ type SettingsSearchFieldProps = {
   listboxId: string
   expanded: boolean
   activeOptionId: string | undefined
+  showScrollHairline?: boolean
   onQueryChange: (query: string) => void
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
 }
@@ -32,6 +33,7 @@ export function SettingsSearchField({
   listboxId,
   expanded,
   activeOptionId,
+  showScrollHairline = false,
   onQueryChange,
   onKeyDown
 }: SettingsSearchFieldProps): React.JSX.Element {
@@ -41,7 +43,12 @@ export function SettingsSearchField({
   const [showFocusRing, setShowFocusRing] = useState(!searchAutoFocus)
 
   return (
-    <div className="px-3 pt-1 pb-2.5">
+    <div
+      className={cn(
+        'border-b px-3 pt-1 pb-2.5 transition-colors',
+        showScrollHairline ? 'border-worktree-sidebar-divider' : 'border-transparent'
+      )}
+    >
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -114,6 +121,7 @@ type SettingsSearchResultsListProps = {
   hiddenResultCount: number
   pending: boolean
   onSelect: (result: SettingsSearchResult) => void
+  onScroll?: (event: UIEvent<HTMLDivElement>) => void
 }
 
 export function SettingsSearchResultsList({
@@ -126,11 +134,15 @@ export function SettingsSearchResultsList({
   groupTitleById,
   hiddenResultCount,
   pending,
-  onSelect
+  onSelect,
+  onScroll
 }: SettingsSearchResultsListProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-1 pb-4">
+    <div
+      onScroll={onScroll}
+      className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-1 pb-4"
+    >
       {searchResults.length > 0 ? (
         <div
           id={listboxId}

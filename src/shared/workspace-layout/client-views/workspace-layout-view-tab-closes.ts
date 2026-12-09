@@ -1,10 +1,7 @@
-// Choose post-close selection while the old order is available: most recent survivor, then closed-tab neighbour. Empty-group collapse selects the adjacent group, matching the window.
+// Choose post-close selection while the old order is available: most recent survivor, then closed-tab neighbour. Empty-group collapse selects its split sibling, matching the window.
 
 import { pickNextActiveTabAfterClose } from '../../workspace-session/workspace-session-terminal-tab-close'
-import {
-  findClosedGroupSuccessorId,
-  removeGroupLayoutLeaf
-} from '../tab-groups/tab-group-layout-tree'
+import { findSiblingGroupId, removeGroupLayoutLeaf } from '../tab-groups/tab-group-layout-tree'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 import type { LayoutViewRecord } from './workspace-layout-views'
 
@@ -51,7 +48,7 @@ export function followTabClosesInView(
   return { ...record, groups, activeGroupIdByWorktree }
 }
 
-/** As collapseGroupLayout, once per emptied group: the adjacent group, else the first group left. */
+/** As collapseGroupLayout, once per emptied group: its sibling, else the first group left. */
 function followGroupClosesInView(
   record: LayoutViewRecord,
   before: WorkspaceLayoutModel,
@@ -69,10 +66,10 @@ function followGroupClosesInView(
       if (layout === null || now.some((candidate) => candidate.id === group.id)) {
         continue
       }
-      const successor = findClosedGroupSuccessorId(layout, group.id)
+      const sibling = findSiblingGroupId(layout, group.id)
       layout = removeGroupLayoutLeaf(layout, group.id)
       const current = activeGroups?.[key]
-      const next = successor ?? now[0]?.id ?? current
+      const next = sibling ?? now[0]?.id ?? current
       if (next !== undefined && next !== current) {
         activeGroups = { ...activeGroups, [key]: next }
       }

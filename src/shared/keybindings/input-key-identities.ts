@@ -122,20 +122,6 @@ export function shouldUseImeProcessChordPhysicalFallback(
   return control || alt || hasModifier(input, 'meta')
 }
 
-function shouldUseMacShiftedDigitPhysicalFallback(
-  input: KeybindingInput,
-  platform: NodeJS.Platform
-): boolean {
-  // macOS reports Cmd/Ctrl+Shift+digit as the shifted symbol (Cmd+Shift+2 -> @), which no key token names.
-  return (
-    getKeybindingPlatform(platform) === 'darwin' &&
-    hasModifier(input, 'shift') &&
-    (hasModifier(input, 'meta') || hasModifier(input, 'control')) &&
-    /^Digit[0-9]$/.test(input.code ?? '') &&
-    logicalKeyTokenFromInput(input) === null
-  )
-}
-
 export function canFallBackToPhysicalCode(
   input: KeybindingInput,
   platform: NodeJS.Platform
@@ -143,8 +129,7 @@ export function canFallBackToPhysicalCode(
   return (
     canUsePhysicalCodeFallback(input) ||
     shouldUseNonLatinShortcutPhysicalFallback(input, platform) ||
-    shouldUseImeProcessChordPhysicalFallback(input, platform) ||
-    shouldUseMacShiftedDigitPhysicalFallback(input, platform)
+    shouldUseImeProcessChordPhysicalFallback(input, platform)
   )
 }
 

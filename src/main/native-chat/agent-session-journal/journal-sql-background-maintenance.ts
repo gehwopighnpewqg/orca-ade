@@ -9,7 +9,6 @@ import { DeletedChatsDiscardPass } from '../../telemetry/deleted-chats-telemetry
 import { JournalStoredOutputPass } from './journal-stored-output-pass'
 import { JournalDerivedJsonCleanupPass } from './journal-derived-json-cleanup-pass'
 import { completeJournalPromptEligibility } from './journal-sql-point-request'
-import { JournalMaintenanceIdleGate } from './journal-sql-maintenance-idle-gate'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
@@ -32,10 +31,9 @@ export class JournalSqlBackgroundMaintenance {
   private work = 0
   private wake = new AbortController()
   private timer: NodeJS.Timeout | undefined
-  private readonly idleGate = new JournalMaintenanceIdleGate(COMPACTION_INTERVAL)
 
   constructor(
-    readonly writer: Pick<JournalSqlOwner, 'maintain'> & { readonly mutationGeneration?: number },
+    readonly writer: Pick<JournalSqlOwner, 'maintain'>,
     readonly readers: Pick<JournalSqlReaderPool, 'database'>,
     private readonly conversions: JournalBackgroundConversions,
     private readonly activity: JournalSqlActivity,
@@ -67,7 +65,6 @@ export class JournalSqlBackgroundMaintenance {
       return Promise.resolve()
     }
     this.sweep = true
-    this.idleGate.markDirty()
     return this.requestRun()
   }
 
@@ -154,33 +151,35 @@ export class JournalSqlBackgroundMaintenance {
   private async runOrdinaryWork(): Promise<void> {
     if (this.periodic && !this.stopped.signal.aborted) {
       this.periodic = false
-      this.idleGate.syncMutationGeneration(this.writer.mutationGeneration)
-      if (this.idleGate.needsSweep) {
-        this.sweep = true
-      }
+      this.sweep = true
       try {
-        await this.idleGate.runCompactionIfDue(
-          this.writer,
-          (op) => this.pages(op),
-          () => this.stopped.signal.aborted
-        )
-        if (this.idleGate.needsReclaim && this.reclaim > 0) {
-          this.idleGate.recordReclaim(await this.pages({ kind: 'page-reclaim' }, this.reclaim))
+        const state = await this.writer.maintain({ kind: 'compaction-state' })
+        if (
+          !state ||
+          typeof state !== 'object' ||
+          !('kind' in state) ||
+          state.kind !== 'compaction-state'
+        ) {
+          throw new Error('journal writer returned no compaction state')
         }
+        const now = Date.now()
+        if (state.completedAt === null || now - state.completedAt >= COMPACTION_INTERVAL) {
+          await this.pages({ kind: 'event-tail-prune', now })
+          if (!this.stopped.signal.aborted) {
+            await this.writer.maintain({ kind: 'compaction-complete', now: Date.now() })
+          }
+        }
+        await this.pages({ kind: 'page-reclaim' }, this.reclaim)
         await this.storedOutput.tick(this)
         await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
       } catch (error) {
-        this.idleGate.markDirty()
         this.report(error)
       }
     }
     if (this.sweep && !this.stopped.signal.aborted) {
       this.sweep = false
-      let failed = false
-      const onError = (error: unknown): void => ((failed = true), this.report(error))
-      await this.retiredPages().catch(onError)
-      await this.forgottenChats().catch(onError)
-      this.idleGate.recordSweep(failed)
+      await this.retiredPages().catch((error) => this.report(error))
+      await this.forgottenChats().catch((error) => this.report(error))
     }
   }
 

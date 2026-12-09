@@ -1,3 +1,14 @@
+# Orca ADE fork — binding scope
+
+- This is a personal Windows x64 portable SSH workspace for the existing Debian 13 amd64 `agent-dev` VM, not a new agent platform or a public distribution. Reuse upstream mechanisms and the existing VM; do not install additional services, use real credentials, or change the Windows host, network, Docker access, or VM without explicit operator authorization.
+- Canonical branch: `main`. Upstream baseline: Orca v1.4.301, `0d5826289f07aabb866cca45184c65bc7121d58f`. Preserve the upstream baseline and fork history. No force pushes, unnecessary branches, upstream workflow restoration, automatic release/publish, or unreviewed upstream updates. Temporary change branches only when needed and explicitly managed; remove after review. Do not treat the superseded historical main as current product code.
+- CI: only `.github/workflows/ade-validation.yml`, manual dispatch on `main`, read-only token, actions pinned to full commit SHA, exact dispatch SHA checkout. Modes and evidence are documented in [ADE validation and handoff](.github/ADE-VALIDATION.md). Keep Actions enabled after obsolete branches have been removed; do not require operator toggles for routine development. Do not add automatic triggers or broaden permissions without explicit approval.
+- Security: preserve ask-by-default, Computer Use denial, external browser import denial, Windows RPC restrictions, telemetry/update restrictions and signature verification. No antivirus exclusions, quarantine restoration, signature evasion, intentional detection-changing transformations, sandbox weakening or corporate-policy bypass. Treat defaults separately from hard authorization boundaries. Use synthetic data for dynamic tests, never actual SSH keys, tokens, browser profiles, or corporate data.
+- Release scope: portable only; NSIS, private signing infrastructure, other target platforms and Microsoft submission deferred. The exact Defender-detected JS remains unresolved by Microsoft. No corporate deployment or claim of malware-free status based solely on CI, hash reproduction, or a scanner result. Do not silently download or deploy an unverified remote runtime.
+- Work from the recorded checkpoint. Reuse successful evidence for unchanged inputs; retest changed security boundaries and required integration gates. Report PASS/FAIL/BLOCKED/DEFERRED/NOT RUN and exact commit/run links; never invent test results. Keep this root file as the single agent policy, with operational evidence in the handoff document. Upstream rules below remain applicable except where the explicit ADE scope is narrower.
+
+---
+
 # Never steal focus
 
 - Run tests and agent-launched apps with `ORCA_BACKGROUND_LAUNCH=1`. Never show, focus or activate windows on the user's desktop; use CDP screenshots of hidden renderers.

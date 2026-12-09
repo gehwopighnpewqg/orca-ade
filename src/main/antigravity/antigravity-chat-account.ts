@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { ANTIGRAVITY_CLOUD_PROJECT_MISSING } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { durableWriteTempPath, writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
 import type {
   AntigravityChatAuth,
@@ -43,7 +42,9 @@ async function gcpProjection(
   }
   const { project, location } = await resolveAgentPlatformProject(auth, env)
   if (!project) {
-    throw new AntigravitySignInSentence(ANTIGRAVITY_CLOUD_PROJECT_MISSING)
+    throw new AntigravitySignInSentence(
+      'Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.'
+    )
   }
   return { gcp: { project, location } }
 }

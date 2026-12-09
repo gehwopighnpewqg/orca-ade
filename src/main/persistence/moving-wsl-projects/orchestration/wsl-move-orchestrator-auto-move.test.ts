@@ -113,10 +113,7 @@ describe('Stage 2 automatic moves', () => {
       vi.mocked(ports.checkMovedDistro).mockImplementation(async () => verdict)
       await orchestrator.userAction('Ubuntu', action)
       await orchestrator.trigger('Ubuntu', 'connect')
-      // A decline outlives the distro going; Not now lives on as the answer.
-      expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject(
-        action === 'decline' ? kept : { kind: 'distro-gone' }
-      )
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-gone' })
       verdict = 'present'
       await orchestrator.trigger('Ubuntu', 'connect')
       await orchestrator.trigger('Ubuntu', 'project-opened')
@@ -161,6 +158,23 @@ describe('Stage 2 automatic moves', () => {
       orchestrator.hostAddedByUser('Ubuntu')
       await orchestrator.trigger('Ubuntu', 'connect')
       expect(ports.start).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each(['decline', 'not-now'] as const)(
+    'never auto-moves a %s distro the user Restored to pending',
+    async (action) => {
+      let verdict: 'replaced' | 'unknown' = 'replaced'
+      ports.finishedMove = () => ({ migrationId: 'm0' })
+      vi.mocked(ports.checkMovedDistro).mockImplementation(async () => verdict)
+      await orchestrator.userAction('Ubuntu', action)
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'restore-offered' })
+      await orchestrator.userAction('Ubuntu', 'restore')
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'pending' })
+      verdict = 'unknown'
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expectNoMove()
     }
   )
 

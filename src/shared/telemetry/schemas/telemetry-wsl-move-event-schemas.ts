@@ -102,9 +102,7 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'parked',
   'done',
   'distro_gone',
-  // Retired with the R38 Restore; kept so older builds' rows still validate.
-  'restore_offered',
-  'distro_replaced'
+  'restore_offered'
 ] as const
 
 export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [

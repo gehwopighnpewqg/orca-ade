@@ -1,4 +1,3 @@
-import { StringDecoder } from 'node:string_decoder'
 import type { SshConnection } from '../connection/ssh-connection'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
@@ -37,9 +36,8 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
     // Bound lifetime stderr while retaining its newest failure detail; chatty sshd must not grow memory indefinitely.
     const MAX_STDERR_TAIL_BYTES = 64 * 1024
     let stderr = ''
-    const stderrDecoder = new StringDecoder('utf8')
     const onStderr = (chunk: Buffer): void => {
-      stderr += stderrDecoder.write(chunk)
+      stderr += chunk.toString('utf-8')
       if (stderr.length > MAX_STDERR_TAIL_BYTES) {
         stderr = stderr.slice(-MAX_STDERR_TAIL_BYTES)
       }
@@ -57,7 +55,6 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
 
     forward.process.once('exit', (code) => {
       forward.process.stderr?.off('data', onStderr)
-      stderr += stderrDecoder.end()
       options.onUnexpectedClose?.(entry, {
         kind: 'unexpected-exit',
         detail: systemSshForwardError(code, stderr, forward.localPort).message

@@ -42,20 +42,13 @@ function createTempStateDir(): Promise<string> {
   })
 }
 
-// Registered after its directory, so it closes first: Windows cannot remove an open database.
-function openTestPersistence(dir: string) {
-  const persistence = createAgentModelCatalogFilePersistence(dir)
-  onTestFinished(() => persistence.close())
-  return persistence
-}
-
 it('rechecks a catalog after a probe dies before settlement or reports an unavailable account', async () => {
   const dir = await createTempStateDir()
   const fingerprint = 'codex-account'
   const success = { origin: 'probe', models: models(['model-a']), complete: true } as const
   const restart = async () => {
     const store = new AgentModelCatalogStore()
-    await store.attachPersistence(openTestPersistence(dir))
+    await store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
     store.observeInputs(fingerprint, 'same-inputs')
     return store
   }
@@ -183,7 +176,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   expect(first.runs).toHaveLength(1)
   await first.store.flushPersistence()
@@ -194,7 +187,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await second.store.attachPersistence(openTestPersistence(dir))
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   const loaded = second.store.get(second.fingerprint)
   expect(loaded).not.toBeNull()
   expect(loaded?.inputStamp).toBe('stamp-v1')
@@ -214,7 +207,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
   expect(second.runs).toHaveLength(0)
 
   const unobserved = createHarness({ agent: 'codex', now: () => clock.now })
-  await unobserved.store.attachPersistence(openTestPersistence(dir))
+  await unobserved.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await unobserved.service.prewarm()
   expect(unobserved.runs).toHaveLength(1)
 })
@@ -228,7 +221,7 @@ it('fresh persisted non-independent catalog skips prewarm probe when inputStamp 
     now: () => clock.now,
     inputStamp: () => 'agy-stamp-1'
   })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   expect(first.runs).toHaveLength(1)
   await first.store.flushPersistence()
@@ -239,7 +232,7 @@ it('fresh persisted non-independent catalog skips prewarm probe when inputStamp 
     now: () => clock.now,
     inputStamp: () => 'agy-stamp-1'
   })
-  await second.store.attachPersistence(openTestPersistence(dir))
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(second.store.shouldRefresh(second.fingerprint)).toBe(false)
   await second.service.prewarm()
   expect(second.runs).toHaveLength(0)
@@ -254,7 +247,7 @@ it('expired persistence TTL triggers discovery during prewarm and respects confi
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   await first.store.flushPersistence()
 
@@ -264,7 +257,7 @@ it('expired persistence TTL triggers discovery during prewarm and respects confi
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await expiredDefault.store.attachPersistence(openTestPersistence(dir))
+  await expiredDefault.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(expiredDefault.store.shouldRefresh(expiredDefault.fingerprint)).toBe(true)
   await expiredDefault.service.prewarm()
   expect(expiredDefault.runs).toHaveLength(1)
@@ -275,7 +268,7 @@ it('expired persistence TTL triggers discovery during prewarm and respects confi
     persistenceTtlMs: 5_000,
     inputStamp: () => 'stamp-v1'
   })
-  await customTtl.store.attachPersistence(openTestPersistence(dir))
+  await customTtl.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(customTtl.store.shouldRefresh(customTtl.fingerprint)).toBe(true)
 })
 
@@ -289,7 +282,7 @@ it('incomplete or missing-discovery persisted entries still enter dueEntries and
     inputStamp: () => 'stamp-v1',
     complete: () => false
   })
-  await incomplete.store.attachPersistence(openTestPersistence(dir))
+  await incomplete.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await incomplete.service.prewarm()
   expect(incomplete.runs).toHaveLength(1)
   await incomplete.store.flushPersistence()
@@ -301,14 +294,14 @@ it('incomplete or missing-discovery persisted entries still enter dueEntries and
     inputStamp: () => 'stamp-v1',
     complete: () => true
   })
-  await reloadIncomplete.store.attachPersistence(openTestPersistence(dir))
+  await reloadIncomplete.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(reloadIncomplete.store.shouldRefresh(reloadIncomplete.fingerprint)).toBe(true)
   await reloadIncomplete.service.prewarm()
   expect(reloadIncomplete.runs).toHaveLength(1)
 
   const liveOnlyDir = await createTempStateDir()
   const liveStore = new AgentModelCatalogStore({ now: () => clock.now })
-  await liveStore.attachPersistence(openTestPersistence(liveOnlyDir))
+  await liveStore.attachPersistence(createAgentModelCatalogFilePersistence(liveOnlyDir))
   liveStore.recordSuccess(
     'agy-fp',
     'antigravity',
@@ -318,7 +311,7 @@ it('incomplete or missing-discovery persisted entries still enter dueEntries and
   await liveStore.flushPersistence()
 
   const reloadLiveOnly = new AgentModelCatalogStore({ now: () => clock.now + 1_000 })
-  await reloadLiveOnly.attachPersistence(openTestPersistence(liveOnlyDir))
+  await reloadLiveOnly.attachPersistence(createAgentModelCatalogFilePersistence(liveOnlyDir))
   expect(reloadLiveOnly.shouldRefresh('agy-fp')).toBe(true)
 })
 
@@ -331,7 +324,7 @@ it('changed inputStamp invalidates fresh persisted catalog and triggers discover
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   await first.store.flushPersistence()
 
@@ -342,7 +335,7 @@ it('changed inputStamp invalidates fresh persisted catalog and triggers discover
     inputStamp: () => 'stamp-v2',
     listedModels: ['model-a', 'model-c']
   })
-  await second.store.attachPersistence(openTestPersistence(dir))
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(second.store.shouldRefresh(second.fingerprint)).toBe(false)
 
   await second.service.prewarm()
@@ -390,7 +383,7 @@ it('legacy persisted row without inputStamp refreshes once, persists inputStamp,
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await firstRestart.store.attachPersistence(openTestPersistence(dir))
+  await firstRestart.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(firstRestart.store.get(fingerprint)?.inputStamp).toBeUndefined()
   expect(firstRestart.store.shouldRefresh(fingerprint)).toBe(true)
 
@@ -405,7 +398,7 @@ it('legacy persisted row without inputStamp refreshes once, persists inputStamp,
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await secondRestart.store.attachPersistence(openTestPersistence(dir))
+  await secondRestart.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(secondRestart.store.get(fingerprint)?.inputStamp).toBe('stamp-v1')
   await secondRestart.service.prewarm()
   expect(secondRestart.runs).toHaveLength(0)
@@ -423,7 +416,7 @@ it('preserves configured model, effort, and declaredDefaultEffort for Claude and
       withEfforts: true,
       configured: { model: 'model-b', effort: 'high' }
     })
-    await first.store.attachPersistence(openTestPersistence(dir))
+    await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
     await first.service.prewarm()
     expect(first.runs).toHaveLength(1)
     await first.store.flushPersistence()
@@ -435,7 +428,7 @@ it('preserves configured model, effort, and declaredDefaultEffort for Claude and
       inputStamp: () => `${agent}-stamp-1`,
       withEfforts: true
     })
-    await second.store.attachPersistence(openTestPersistence(dir))
+    await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
     await second.service.prewarm()
     expect(second.runs).toHaveLength(0)
 
@@ -464,7 +457,7 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   expect(first.runs).toHaveLength(1)
   await first.store.flushPersistence()
@@ -483,7 +476,7 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
       return success
     })
     await first.store.flushPersistence()
-    const saved = await openTestPersistence(dir).load()
+    const saved = await createAgentModelCatalogFilePersistence(dir).load()
     expect(saved.find((entry) => entry.fingerprint === first.fingerprint)?.verifiedAt).toBe(
       elapsed < 3 ? 1_000_000 : clock.now
     )
@@ -496,7 +489,7 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await third.store.attachPersistence(openTestPersistence(dir))
+  await third.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(third.store.get(third.fingerprint)?.verifiedAt).toBe(renewedAt)
   expect(third.store.shouldRefresh(third.fingerprint)).toBe(false)
   await third.service.prewarm()
@@ -514,7 +507,7 @@ it('signed-out catalogs with complete model lists are not treated as verified af
     inputStamp: () => 'stamp-v1',
     unavailable: () => (signedOut ? { reason: 'notSignedIn', account: 'system' } : undefined)
   })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   expect(first.runs).toHaveLength(1)
   expect(first.store.get(first.fingerprint)?.unavailable).toBe(true)
@@ -527,7 +520,7 @@ it('signed-out catalogs with complete model lists are not treated as verified af
     inputStamp: () => 'stamp-v1',
     unavailable: () => (signedOut ? { reason: 'notSignedIn', account: 'system' } : undefined)
   })
-  await second.store.attachPersistence(openTestPersistence(dir))
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   const loaded = second.store.get(second.fingerprint)
   expect(loaded?.unavailable).toBe(true)
   expect(second.store.verified(loaded!)).toBe(false)
@@ -555,7 +548,7 @@ it('signed-out catalogs with complete model lists are not treated as verified af
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await third.store.attachPersistence(openTestPersistence(dir))
+  await third.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(third.store.get(third.fingerprint)?.unavailable).toBeUndefined()
   expect(third.store.shouldRefresh(third.fingerprint)).toBe(false)
   expect(third.store.verified(third.store.get(third.fingerprint)!)).toBe(true)
@@ -572,7 +565,7 @@ it('incomplete signed-out probe over an older complete catalog persists unavaila
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   expect(first.runs).toHaveLength(1)
   await first.store.flushPersistence()
@@ -586,7 +579,7 @@ it('incomplete signed-out probe over an older complete catalog persists unavaila
     complete: () => false,
     unavailable: () => ({ reason: 'notSignedIn', account: 'system' })
   })
-  await second.store.attachPersistence(openTestPersistence(dir))
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   const refreshRead = await second.service.read({
     agent: 'codex',
     relist: true,
@@ -606,7 +599,7 @@ it('incomplete signed-out probe over an older complete catalog persists unavaila
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
-  await third.store.attachPersistence(openTestPersistence(dir))
+  await third.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   const reloaded = third.store.get(third.fingerprint)!
   expect(reloaded.unavailable).toBe(true)
   expect(third.store.verified(reloaded)).toBe(false)
@@ -626,7 +619,7 @@ it('preserves explicit complete: false on non-independent catalog reload so inco
     inputStamp: () => 'agy-stamp-1',
     complete: () => false
   })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   expect(first.runs).toHaveLength(1)
   await first.store.flushPersistence()
@@ -637,7 +630,7 @@ it('preserves explicit complete: false on non-independent catalog reload so inco
     now: () => clock.now,
     inputStamp: () => 'agy-stamp-1'
   })
-  await second.store.attachPersistence(openTestPersistence(dir))
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(second.store.get(second.fingerprint)?.discovered?.complete).toBe(false)
   expect(second.store.shouldRefresh(second.fingerprint)).toBe(true)
   await second.service.prewarm()
@@ -650,7 +643,7 @@ it('preserves explicit complete: false on non-independent catalog reload so inco
     now: () => clock.now,
     inputStamp: () => 'agy-stamp-1'
   })
-  await third.store.attachPersistence(openTestPersistence(dir))
+  await third.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(third.store.shouldRefresh(third.fingerprint)).toBe(false)
   await third.service.prewarm()
   expect(third.runs).toHaveLength(0)
@@ -661,7 +654,7 @@ it('manual relistScope bypasses fresh persisted TTL and forces discovery', async
   const clock = { now: 1_000_000 }
 
   const first = createHarness({ agent: 'codex', now: () => clock.now, inputStamp: () => 'stamp-1' })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   expect(first.runs).toHaveLength(1)
   await first.store.flushPersistence()
@@ -672,7 +665,7 @@ it('manual relistScope bypasses fresh persisted TTL and forces discovery', async
     now: () => clock.now,
     inputStamp: () => 'stamp-1'
   })
-  await second.store.attachPersistence(openTestPersistence(dir))
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(second.store.shouldRefresh(second.fingerprint)).toBe(false)
 
   second.store.relistScope(second.fingerprint)
@@ -690,7 +683,7 @@ it('corrupt persisted catalog db falls back to discovery without throwing', asyn
     now: () => 1_000_000,
     inputStamp: () => 'stamp-1'
   })
-  await harness.store.attachPersistence(openTestPersistence(dir))
+  await harness.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(harness.store.get(harness.fingerprint)).toBeNull()
   await harness.service.prewarm()
   expect(harness.runs).toHaveLength(1)
@@ -706,7 +699,7 @@ it('preserves an inputStamp observed before hydration finishes and marks mismatc
   const clock = { now: 1_000_000 }
 
   const first = createHarness({ agent: 'codex', now: () => clock.now, inputStamp: () => 'stamp-1' })
-  await first.store.attachPersistence(openTestPersistence(dir))
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   await first.service.prewarm()
   expect(first.runs).toHaveLength(1)
   await first.store.flushPersistence()
@@ -719,27 +712,9 @@ it('preserves an inputStamp observed before hydration finishes and marks mismatc
   })
   // Simulate observeInputs arriving before persistence.load() resolves.
   second.store.observeInputs(second.fingerprint, 'stamp-2')
-  await second.store.attachPersistence(openTestPersistence(dir))
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(second.store.shouldRefresh(second.fingerprint)).toBe(true)
   await second.service.prewarm()
   expect(second.runs).toHaveLength(1)
   expect(second.store.get(second.fingerprint)?.inputStamp).toBe('stamp-2')
-})
-
-it('close saves a catalog still waiting for its delayed write', async () => {
-  const dir = await createTempStateDir()
-  const store = new AgentModelCatalogStore()
-  const persistence = createAgentModelCatalogFilePersistence(dir)
-  await store.attachPersistence(persistence)
-  store.recordSuccess(
-    'agy-fp',
-    'antigravity',
-    { models: models(['a']), origin: 'live-session' },
-    'live'
-  )
-  await persistence.close()
-
-  const reloaded = new AgentModelCatalogStore()
-  await reloaded.attachPersistence(openTestPersistence(dir))
-  expect(reloaded.get('agy-fp')?.models.map((model) => model.id)).toEqual(['a'])
 })

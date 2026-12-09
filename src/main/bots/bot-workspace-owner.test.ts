@@ -380,7 +380,7 @@ describe('durable workspace botOwner (step 1)', () => {
     expect(store.getWorktreeMeta(humanId)?.botOwner).toBeUndefined()
   })
 
-  it('survives manual re-parent, clears on Move to Project (noParent), and refuses local botOwner spoofing', async () => {
+  it('survives parent removal and manual re-parent, and refuses local botOwner spoofing', async () => {
     const workerId = 'repo-demo::/work/wt-stamped'
     const otherHumanId = 'repo-demo::/work/wt-other-human'
     const stamp: WorkspaceBotOwner = {
@@ -421,7 +421,6 @@ describe('durable workspace botOwner (step 1)', () => {
     })
     expect(metas[workerId]?.botOwner).toEqual(stamp)
 
-    // Explicit Move to Project (noParent: true) transfers ownership back to the project (#60555 / #60704).
     await updateRuntimeManagedWorktreeMetadata({
       selector: `id:${workerId}`,
       updates: { lineage: { noParent: true } },
@@ -438,11 +437,14 @@ describe('durable workspace botOwner (step 1)', () => {
         showWorktree: async () => workerRow
       }
     })
-    expect(metas[workerId]?.botOwner).toBeUndefined()
-    expect(
-      botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })
-    ).toBeNull()
-    expect(readHostBotWorkspacePlace(store, workerId)).toBeNull()
+    expect(metas[workerId]?.botOwner).toEqual(stamp)
+    expect(botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })).toEqual(
+      {
+        kind: 'bot',
+        ...stamp
+      }
+    )
+    expect(readHostBotWorkspacePlace(store, workerId)).toBe('below-home')
   })
 
   it('worktree ps and teammate view see the bot on a broken chain, preserve stamp whole, and prevent re-parent widening', async () => {

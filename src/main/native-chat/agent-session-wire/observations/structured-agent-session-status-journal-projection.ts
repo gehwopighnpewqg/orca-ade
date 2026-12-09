@@ -42,7 +42,6 @@ export type StructuredAgentSessionJournalProjection = {
   /** Stop settlement edges write no row and need an independent cache key. */
   stopRevision: number
   usageLimitCut: HostUsageLimitCut | null
-  signedOutContinue?: HostUsageLimitCut | null
   state: StructuredAgentSessionStatusState
   acceptedSendKey: string
   firstInputSubmissionKey: string | null
@@ -298,7 +297,6 @@ export class StructuredAgentSessionJournalProjections {
         workRevision: authority.operationalRevision,
         stopRevision: authority.stopRevision,
         usageLimitCut: result.usageLimitCut,
-        signedOutContinue: result.signedOutContinue ?? null,
         state: withHostTurnEnd(result.state, turnEnd?.quietEnd, result.usageLimitCut !== null),
         ...result.indicators,
         authority,

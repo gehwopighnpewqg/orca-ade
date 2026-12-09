@@ -5,10 +5,6 @@ import {
 } from '@/lib/syntax-highlighting/incremental-syntax-tokenizer'
 import { scheduleSyntaxHighlighting } from '@/lib/syntax-highlighting/syntax-highlight-scheduler'
 import {
-  useSyntaxColorScheme,
-  type SyntaxColorScheme
-} from '@/lib/syntax-highlighting/syntax-color-scheme'
-import {
   loadedSyntaxHighlighter,
   loadSyntaxLanguage
 } from '@/lib/syntax-highlighting/syntax-highlighter'
@@ -57,13 +53,12 @@ const finished = new BoundedMap<string, SyntaxProgress>({
   sizeOf: finishedBytes
 })
 
-function finishedKey(theme: SyntaxColorScheme, language: string, source: string): string {
-  return `${theme}\n${language}\n${source}`
+function finishedKey(language: string, source: string): string {
+  return `${language}\n${source}`
 }
 
 /** Tokens cover the highlighted prefix; code.slice(highlightedLength) stays plain until later renders. */
 export function useHighlightedSyntax(code: string, language: string): SyntaxProgress | null {
-  const theme = useSyntaxColorScheme()
   const source =
     code.length > MAX_HIGHLIGHTED_CODE_LENGTH ? code.slice(0, MAX_HIGHLIGHTED_CODE_LENGTH) : code
   const [loadedCount, rerender] = useReducer((count: number) => count + 1, 0)
@@ -86,15 +81,15 @@ export function useHighlightedSyntax(code: string, language: string): SyntaxProg
   }, [language, highlighter, source])
 
   const tokenize = useMemo(
-    () => (highlighter ? createIncrementalSyntaxTokenizer(highlighter, theme) : null),
-    [highlighter, theme]
+    () => (highlighter ? createIncrementalSyntaxTokenizer(highlighter) : null),
+    [highlighter]
   )
   // Short blocks finish here and paint in color at once; longer ones continue below.
   const started = useMemo(
     () =>
-      finished.get(finishedKey(theme, language, source)) ??
+      finished.get(finishedKey(language, source)) ??
       (tokenize ? tokenize(source, remainingRenderBudgetMs()) : null),
-    [theme, language, source, tokenize]
+    [language, source, tokenize]
   )
   const [continued, setContinued] = useState<{
     after: SyntaxProgress
@@ -113,9 +108,9 @@ export function useHighlightedSyntax(code: string, language: string): SyntaxProg
     })
   }, [source, started, tokenize])
 
-  const latest = useRef({ theme, language, source, progress })
+  const latest = useRef({ language, source, progress })
   useEffect(() => {
-    latest.current = { theme, language, source, progress }
+    latest.current = { language, source, progress }
   })
   // Why: remembered on unmount, not on every streamed chunk, which would fill the cache with prefixes.
   useEffect(
@@ -127,7 +122,7 @@ export function useHighlightedSyntax(code: string, language: string): SyntaxProg
         !last.progress.degraded &&
         last.progress.highlightedLength >= last.source.length
       ) {
-        finished.set(finishedKey(last.theme, last.language, last.source), last.progress)
+        finished.set(finishedKey(last.language, last.source), last.progress)
       }
     },
     []

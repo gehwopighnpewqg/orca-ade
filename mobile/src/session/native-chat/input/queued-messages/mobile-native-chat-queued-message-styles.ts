@@ -208,8 +208,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   caption: {
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    flexShrink: 1
+    fontSize: typography.metaSize
   },
   editorHeading: {
     flexDirection: 'row',

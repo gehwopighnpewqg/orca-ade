@@ -7,8 +7,7 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import {
   firesNativePasteEvent,
   getClipboardEventText,
-  isClipboardEventPasteRequired,
-  shouldSuppressNativePaste
+  isClipboardEventPasteRequired
 } from '../../clipboard/terminal-clipboard-event-paste'
 import { assertClipboardTextWithinLimitWithYield } from '../../../../../../shared/clipboard/clipboard-text'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
@@ -58,6 +57,24 @@ export function registerTerminalPanePasteListeners({
   } = execution
   let suppressNextNativePaste = false
   let pasteSuppressionTimerId: number | null = null
+  const shouldSuppressNativePaste = (event: KeyboardEvent): boolean => {
+    const key = event.key.toLowerCase()
+    return (
+      (isMac &&
+        key === 'v' &&
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey) ||
+      (!isMac && key === 'v' && event.ctrlKey && !event.metaKey && !event.altKey) ||
+      (!isMac &&
+        event.key === 'Insert' &&
+        event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey)
+    )
+  }
   const onKeyPaste = (event: KeyboardEvent): void => {
     const target = event.target
     if (
@@ -74,7 +91,7 @@ export function registerTerminalPanePasteListeners({
       { context: 'terminal' }
     )
     if (!matchesPaste) {
-      if (shouldSuppressNativePaste(event, shortcutPlatform)) {
+      if (shouldSuppressNativePaste(event)) {
         suppressNextNativePaste = true
         if (pasteSuppressionTimerId !== null) {
           window.clearTimeout(pasteSuppressionTimerId)

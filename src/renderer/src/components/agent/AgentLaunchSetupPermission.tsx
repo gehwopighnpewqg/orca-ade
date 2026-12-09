@@ -22,27 +22,21 @@ export function AgentLaunchSetupPermission({
   if (!permissions) {
     return null
   }
-  const noApprovals = permissions.length === 0
   const picked = permissions.find((mode) => mode === draft.choices.permissionMode)
-  const defaultPermission = entry.keptSetup?.defaultPermission
-  const inherited = noApprovals
-    ? 'full-access'
-    : defaultPermission?.status === 'ready'
-      ? defaultPermission.choice
-      : (entry.structured.permissionMode ?? 'own')
+  const inherited = entry.structured.permissionMode ?? 'own'
   return (
     <div className="shrink-0">
       <AgentPermissionMenu
         agentId={entry.agent}
         label={entry.label}
         layout="row"
-        defaultPermission={noApprovals ? undefined : defaultPermission}
-        disabled={disabled || noApprovals}
+        inheritLabel={entry.keptSetup?.inheritLabel}
+        disabled={disabled || !permissions.length}
         permission={{
-          choice: noApprovals ? 'full-access' : (picked ?? inherited),
+          choice: picked ?? inherited,
           defaultChoice: inherited,
           choices: permissions,
-          source: noApprovals || picked ? 'agent' : 'all',
+          source: picked ? 'agent' : 'all',
           flag: '',
           argsSetPermission: false,
           onSelect: (choice) =>

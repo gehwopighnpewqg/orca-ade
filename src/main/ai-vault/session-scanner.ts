@@ -28,6 +28,10 @@ import {
 import type { AiVaultScanOptions } from './session-scanner-types'
 
 import { scopeOnlyScan } from './scope/session-scope-cwd'
+import {
+  aiVaultSessionInScope,
+  createAiVaultScopeCwdMatcher
+} from '../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { throwIfAiVaultScanCancelled } from './scan-lifecycle/ai-vault-scan-cancellation'
 import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '../../shared/ai-vault/scanning/ai-vault-session-depth'
 import { withDevinSessionsDbScan } from './scanners/devin/session-scanner-devin-db'
@@ -75,70 +79,61 @@ async function scanAiVaultSessionStores(options: AiVaultScanOptions): Promise<Ai
               onIssue: (issue) => recordSessionScanIssue(issues, issue)
             },
             async ({ resolver: antigravityWorkspaceResolver, sawPreparingReader }) => {
-              const scopeOnly = scopeOnlyScan(options)
-              const emitSession = options.onSessionFound
-                ? (session: AiVaultSession): void => {
-                    const enriched =
-                      session.agent === 'antigravity'
-                        ? (withAntigravityArtifactPaths([session], discoveries)[0] ?? session)
-                        : session
-                    options.onSessionFound?.(enriched)
-                  }
-                : undefined
-              // Scope-only skips the global recency pass; bucket and scope-walk passes cover every agent.
-              const candidates = scopeOnly
-                ? []
-                : await sessionCandidatesFromDiscoveries(discoveries, options)
-              const parseCandidates = scopeOnly
-                ? []
-                : candidates.slice(0, limit * SESSION_PARSE_CANDIDATE_MULTIPLIER)
+              const candidates = await sessionCandidatesFromDiscoveries(discoveries, options)
+              const parseCandidates = candidates.slice(
+                0,
+                limit * SESSION_PARSE_CANDIDATE_MULTIPLIER
+              )
 
               const workload = aiVaultScanWorkload(options.signal)
-              if (workload && parseCandidates.length > 0) {
+              if (workload) {
                 for (const [index, candidate] of parseCandidates.entries()) {
                   await yieldScanInventory(index, options.signal)
                   workload.register(candidate, 'global')
                 }
               }
-              const preparedScope = await prepareScopeScan({ discoveries, options, limit })
-              const walkCandidateCount = preparedScope.walkCandidates.length
+              const inventory = await prepareScopeScan({ discoveries, options, limit })
               throwIfAiVaultScanCancelled(options.signal)
               noteAiVaultScanReading(options.signal)
 
-              let cappedSessions: AiVaultSession[] = []
-              let alreadyParsedFilePaths: ReadonlySet<string> = new Set<string>()
-              if (!scopeOnly) {
-                const parsedSessions = await parseSessionCandidates({
-                  candidates: parseCandidates,
-                  limit,
-                  platform,
-                  executionHostId,
-                  issues,
-                  parseStats,
-                  signal: options.signal,
-                  antigravityWorkspaceResolver,
-                  settled: (candidate, parsed) => workload?.settle(candidate, 'global', parsed),
-                  onSessionFound: emitSession
-                })
-                const recentSessions = dedupeScannedSessions(parsedSessions).sort(
-                  (left, right) => sessionSortTime(right) - sessionSortTime(left)
-                )
-                cappedSessions = recentSessions.slice(0, limit)
-                alreadyParsedFilePaths = new Set(cappedSessions.map((session) => session.filePath))
-              }
-
-              const scopeSessions = await scanInScopeSessions({
-                prepared: preparedScope,
-                discoveries,
-                options,
-                limit,
-                alreadyParsedFilePaths,
+              const scopeOnly = scopeOnlyScan(options)
+              const parsedSessions = await parseSessionCandidates({
+                candidates: parseCandidates,
+                // Scope-only parses the whole window: its in-scope rows must not depend on bucket agents' rows.
+                limit: scopeOnly ? Number.POSITIVE_INFINITY : limit,
                 platform,
                 executionHostId,
                 issues,
                 parseStats,
+                signal: options.signal,
                 antigravityWorkspaceResolver,
-                onSessionFound: emitSession
+                settled: (candidate, parsed) => workload?.settle(candidate, 'global', parsed)
+              })
+
+              const recentSessions = dedupeScannedSessions(parsedSessions).sort(
+                (left, right) => sessionSortTime(right) - sessionSortTime(left)
+              )
+              // Scope-only keeps the recency pass for agents without cwd buckets, but returns only its in-scope rows.
+              const inScope = scopeOnly
+                ? createAiVaultScopeCwdMatcher(options.scopePaths ?? [])
+                : null
+              const cappedSessions = inScope
+                ? recentSessions.filter((session) => aiVaultSessionInScope(inScope, session))
+                : recentSessions.slice(0, limit)
+
+              const scopeSessions = await scanInScopeSessions({
+                inventory,
+                discoveries,
+                options,
+                limit,
+                alreadyParsedFilePaths: new Set(
+                  (scopeOnly ? recentSessions : cappedSessions).map((session) => session.filePath)
+                ),
+                platform,
+                executionHostId,
+                issues,
+                parseStats,
+                antigravityWorkspaceResolver
               })
               // Scope discovery may parse nothing; check cancellation before returning a completed scan.
               throwIfAiVaultScanCancelled(options.signal)
@@ -151,7 +146,7 @@ async function scanAiVaultSessionStores(options: AiVaultScanOptions): Promise<Ai
                 })
               }
 
-              span.setAttribute('candidates', scopeOnly ? walkCandidateCount : candidates.length)
+              span.setAttribute('candidates', candidates.length)
               span.setAttribute('reused', parseStats.reused)
               span.setAttribute('incremental', parseStats.incremental)
               span.setAttribute('fullParses', parseStats.fullParses)

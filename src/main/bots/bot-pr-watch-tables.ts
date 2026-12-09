@@ -150,10 +150,11 @@ export class BotPrWatchTables {
       }, false)
     )
 
-  deleteBotRows = (botId: string) =>
-    this.db.prepare('DELETE FROM bot_pr_watches WHERE bot_id = ?').run(botId).changes > 0
-
-  forgetBot = (botId: string) => !this.readOnly && this.tx(() => this.deleteBotRows(botId))
+  forgetBot = (botId: string) =>
+    !this.readOnly &&
+    this.tx(
+      () => this.db.prepare('DELETE FROM bot_pr_watches WHERE bot_id = ?').run(botId).changes > 0
+    )
 
   sync(scope: BotPrWatchSyncScope, now: number): BotPrWatchSyncResult {
     const isItem = 'itemUid' in scope

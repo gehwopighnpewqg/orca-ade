@@ -266,6 +266,12 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         webClientUrl: string | null
         offerExpiresAt: number | null
       } {
+    if (this.platform === 'win32') {
+      return pairingUnavailable(
+        'network_exposure_failed',
+        'Incoming device pairing is disabled on Orca ADE Windows.'
+      )
+    }
     const prerequisites = this.validatePairingOfferPrerequisites(args)
     if (!prerequisites.available) {
       return prerequisites

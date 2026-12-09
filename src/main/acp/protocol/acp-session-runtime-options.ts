@@ -2,11 +2,10 @@ import type { InitializeRequest, ClientCapabilities } from '../generated/acp-pro
 import type { AcpPeerHandlers, AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpPeerOptions } from '../transport/acp-peer-limits'
 import type { AcpPermissionHandler } from './acp-permission-requests'
-import type { AcpAgentError } from '../transport/acp-errors'
 
 export type AcpSessionRuntimeOptions = {
-  /** A typed busy refusal confirms this prompt never ran. */
-  promptBusy?: (error: AcpAgentError) => boolean
+  /** OMP's typed busy refusal confirms this prompt never ran. */
+  retryBusyPrompts?: boolean
   /** Allow overlapping `session/prompt` RPCs for agents that steer in place without `session/cancel`. */
   concurrentPrompts?: boolean
   clientInfo?: InitializeRequest['clientInfo']

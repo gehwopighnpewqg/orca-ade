@@ -9,7 +9,7 @@ import { Eye, EyeOff, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
-import { hasSavedValue, type SecretDraft } from '../../../../shared/bots/bot-tool-draft'
+import type { SecretDraft } from '../../../../shared/bots/bot-tool-draft'
 
 // A saved value in a dense row: hidden, but plainly there.
 const SAVED_DOTS = '\u2022'.repeat(16)
@@ -43,15 +43,14 @@ export function BotToolSecretRows({
       }
       return next
     })
-  const hasSaved = rows.some(hasSavedValue)
-  const showHint = !locked || hasSaved
+  const hasConfigured = rows.some((row) => row.configured)
+  const showHint = !locked || hasConfigured
 
   return (
     <div className="space-y-2">
       {rows.map((row, index) => {
         const isRevealed = revealed.has(row.id)
-        const saved = hasSavedValue(row)
-        const showLock = locked && saved && row.value === ''
+        const showLock = locked && row.configured && row.value === ''
         return (
           <div
             key={row.id}
@@ -77,7 +76,7 @@ export function BotToolSecretRows({
                   kind === 'header' ? BOT_TOOL_HEADER_NAME_PATTERN : BOT_TOOL_ENV_NAME_PATTERN
                 ).test(row.key)
               }
-              onChange={(event) => update(index, { key: event.target.value })}
+              onChange={(event) => update(index, { key: event.target.value, configured: false })}
               placeholder={t('settings.bots.tools.details.keyPlaceholder', 'Name')}
             />
             <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -98,12 +97,12 @@ export function BotToolSecretRows({
                 }
                 value={row.value}
                 maxLength={4096}
-                aria-invalid={row.key !== '' && !saved && row.value === ''}
+                aria-invalid={row.key !== '' && !row.configured && row.value === ''}
                 onChange={(event) => update(index, { value: event.target.value })}
                 placeholder={
-                  saved && dense
+                  row.configured && dense
                     ? SAVED_DOTS
-                    : saved
+                    : row.configured
                       ? t(
                           'settings.bots.tools.details.savedPlaceholder',
                           'Saved value · enter to replace'
@@ -167,7 +166,9 @@ export function BotToolSecretRows({
         type="button"
         variant="link"
         size="inlineText"
-        onClick={() => onChange([...rows, { id: createBrowserUuid(), key: '', value: '' }])}
+        onClick={() =>
+          onChange([...rows, { id: createBrowserUuid(), key: '', value: '', configured: false }])
+        }
       >
         {kind === 'header'
           ? t('settings.bots.tools.details.addHeader', '+ Add header')

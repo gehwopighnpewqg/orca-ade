@@ -1,5 +1,4 @@
 import { MarkdownTocRow } from './MarkdownTableOfContentsRow'
-import '@/assets/markdown-toc.css'
 import { VirtualMarkdownTableOfContents } from './VirtualMarkdownTableOfContents'
 import React, { useEffect, useState } from 'react'
 import { ListTree, X } from 'lucide-react'

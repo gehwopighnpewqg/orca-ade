@@ -17,7 +17,6 @@ export const WORKER_THREAD_ENTRY_NAMES = [
     (n) => `${n}-worker-entry` as const
   ),
   'codex-history-disk-usage-worker-entry',
-  'github-cache-writer-worker-entry',
   'codex-account-copies-worker-entry',
   'codex-rollout-history-references-worker-entry',
   'codex-project-trust-worker-entry',

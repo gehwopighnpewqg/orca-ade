@@ -43,7 +43,6 @@ export function reviewInitialTargetKey(
   )
 }
 
-/** The tapped file's place in the queue; -1 when it left, so no other file opens in its place. */
 export function findMobileDiffReviewInitialIndex(
   queue: readonly MobileDiffReviewQueueItem[],
   target: MobileDiffReviewInitialTarget | null
@@ -51,7 +50,7 @@ export function findMobileDiffReviewInitialIndex(
   if (!target || queue.length === 0) {
     return 0
   }
-  return queue.findIndex((item) => {
+  const index = queue.findIndex((item) => {
     if (item.area !== target.area) {
       return false
     }
@@ -65,4 +64,5 @@ export function findMobileDiffReviewInitialIndex(
     }
     return false
   })
+  return Math.max(index, 0)
 }

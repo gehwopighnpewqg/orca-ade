@@ -59,8 +59,7 @@ async function openStartingClaudeSession(
   input: ClaudeOpenInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { request, session, sessions, deps, emit } = input
-  const { proof, account, launchSendsCustomAuthHeader, resumesTranscript, onLateRefusal, startup } =
-    session.initialization
+  const { proof, account, resumesTranscript, onLateRefusal, startup } = session.initialization
   const opened = openClaudeSession({
     session,
     facts:
@@ -72,7 +71,6 @@ async function openStartingClaudeSession(
         providerSessionId: session.providerSessionId,
         resumesTranscript,
         account,
-        launchSendsCustomAuthHeader,
         requestTimeoutMs: deps.requestTimeoutMs,
         emit: (event) => emit(session, event)
       }),

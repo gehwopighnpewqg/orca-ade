@@ -1,4 +1,4 @@
-import emojiShortcodes from '../../../../../shared/text/emojibase-en-shortcodes.json'
+import emojiShortcodes from 'emojibase-data/en/shortcodes/emojibase.json'
 import {
   getStandardEmojiShortcodeEntries,
   setEmojiShortcodeDatasetLoader,

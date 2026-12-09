@@ -2,7 +2,6 @@ import type {
   StructuredAgentSessionSendControl,
   StructuredAgentSessionAttachment
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { StructuredAgentSessionSendRequest } from './structured-agent-session-send-slot'
@@ -12,6 +11,7 @@ import type { AgentJournalSubmission } from '../../../../../../../shared/agent-s
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   structuredAgentSessionQueueRequest,
+  structuredAgentSessionSendSteers,
   type StructuredAgentSessionQueueDelivery
 } from '../../../queue/structured-agent-session-queue-request'
 import {
@@ -34,7 +34,6 @@ import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-
 export function useStructuredAgentSessionSends(args: {
   sessionId: string
   target: RuntimeClientTarget
-  activeAgent: string
   fence: number | null
   cursor?: AgentJournalCursor | null
   submissions: readonly AgentJournalSubmission[]
@@ -54,7 +53,6 @@ export function useStructuredAgentSessionSends(args: {
   sendOptions?: () => Readonly<Record<string, string>> | undefined
 }) {
   const {
-    activeAgent,
     cursor,
     fence,
     historyLoaded,
@@ -122,12 +120,10 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0) {
         return false
       }
-      const wire = structuredAgentSessionSendWire({
-        requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
-        queueSupported: queue.capability === 'supported',
-        targetSelection: request?.targetSelection,
-        currentAgent: activeAgent
-      })
+      const delivery = structuredAgentSessionQueueRequest(queue, request?.alternate)
+      const sendsTargetSelection = Boolean(
+        request?.targetSelection && !structuredAgentSessionSendSteers(isWorking, Boolean(delivery))
+      )
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
@@ -141,7 +137,8 @@ export function useStructuredAgentSessionSends(args: {
         ...(request?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
-        ...wire,
+        ...(delivery ? { delivery } : {}),
+        ...(sendsTargetSelection ? { targetSelection: request?.targetSelection } : {}),
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})
@@ -162,7 +159,6 @@ export function useStructuredAgentSessionSends(args: {
         : true
     },
     [
-      activeAgent,
       isWorking,
       queue,
       queuedMessageIds,

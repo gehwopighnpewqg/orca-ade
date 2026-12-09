@@ -74,7 +74,6 @@ export type AgentSessionStoreCommand =
       legacyTabIds: readonly string[]
       /** Hide the tab but keep the chat open. */
       background?: true
-      now?: number
     }
   | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
   | { kind: 'permission-backfill'; fullAccess: ReadonlyMap<string, boolean> }
@@ -248,16 +247,6 @@ export function applyAgentSessionStoreCommand(
         command.legacyTabIds,
         command.background === true
       )
-      // Restart quiet-chat close when a closed or backgrounded chat is reopened as a tab.
-      if (command.visible && retired === null && command.now !== undefined) {
-        const record = state.records.get(command.sessionId)
-        const lastUsedAt = record
-          ? Math.max(record.createdAt, record.lastTurn?.at ?? 0, record.reopenedAt ?? 0)
-          : 0
-        if (record && command.now - lastUsedAt >= 60_000) {
-          state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
-        }
-      }
       return command.visible ? (state.sessionTabs?.tabIdFor(command.sessionId) ?? null) : retired
     }
     case 'tabs-background-backfill':

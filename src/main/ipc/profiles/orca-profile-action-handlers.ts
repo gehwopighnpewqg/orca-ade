@@ -47,7 +47,6 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 export type RegisterOrcaProfileHandlersOptions = {
   onBeforeRelaunch?: () => void | Promise<void>
-  onRelaunchCommitted?: () => void
 }
 
 function findProjectsByPathArgsFromUnknown(args: unknown): FindOrcaProfileProjectsByPathArgs {
@@ -106,12 +105,10 @@ function createCloudLinkedProfileArgsFromUnknown(args: unknown): CreateCloudLink
 }
 
 async function runBeforeProfileRelaunch(
-  options: RegisterOrcaProfileHandlersOptions
+  onBeforeRelaunch?: () => void | Promise<void>
 ): Promise<void> {
   try {
-    // The active profile or its writer already changed before this hook.
-    options.onRelaunchCommitted?.()
-    await options.onBeforeRelaunch?.()
+    await onBeforeRelaunch?.()
   } catch (error) {
     console.warn(
       '[orca-profiles] Pre-relaunch cleanup failed; continuing profile switch:',
@@ -174,7 +171,7 @@ export function registerOrcaProfileActionHandlers(
       // Flush the source profile before switching the startup index; keep its writer alive through relaunch cleanup.
       await flushActiveProfileBeforeRelaunch(store)
       setActiveOrcaProfile(profileId)
-      await runBeforeProfileRelaunch(options)
+      await runBeforeProfileRelaunch(options.onBeforeRelaunch)
 
       scheduleProfileRelaunch('profile-switch', event.sender)
 
@@ -200,12 +197,12 @@ export function registerOrcaProfileActionHandlers(
           getProfileUserDataPath(),
           store,
           async () => {
-            await runBeforeProfileRelaunch(options)
+            await runBeforeProfileRelaunch(options.onBeforeRelaunch)
             scheduleProfileRelaunch('profile-transfer', event.sender)
           }
         )
         if (result.status === 'transferred') {
-          await runBeforeProfileRelaunch(options)
+          await runBeforeProfileRelaunch(options.onBeforeRelaunch)
           try {
             setActiveOrcaProfile(args.targetProfileId)
           } finally {

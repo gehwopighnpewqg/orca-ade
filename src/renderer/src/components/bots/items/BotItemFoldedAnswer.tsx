@@ -2,9 +2,8 @@
 // held answer carries besides its words: its images as the comment box's thumbnails, numbered as in
 // the box, and its files as the comment card's file links.
 import { useContext } from 'react'
-import { Check, Minus } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { basename } from '@/lib/path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
@@ -48,40 +47,29 @@ const LABEL_MAX = 24
 
 /** "✓ Label: answer", muted, wrapping to 2 lines at most; the whole of it in the title. A pick shows
  *  Change on hover or focus (always on touch); an answer given or on its way doesn't. A held answer's
- *  images and files show under it. A line skipped here reads "– Label: Skipped". */
+ *  images and files show under it. */
 export function BotItemFoldedLine({
   question,
-  answer = '',
-  skipped = false,
+  answer,
   onOpen
 }: {
   question: string
-  answer?: BotItemHeldAnswer | string
-  skipped?: boolean
+  answer: BotItemHeldAnswer | string
   onOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const label = shortLabel(question)
-  const shown = botItemShownAnswer(answer)
-  const { images, files } = shown
-  const words = skipped ? t('bots.items.ask.skipped', 'Skipped') : shown.words
+  const { words, images, files } = botItemShownAnswer(answer)
   return (
     <div className="group/answer">
       <div className="flex min-h-7 w-full min-w-0 items-start gap-2.5 py-1 text-[13px] leading-[19px]">
         {/* On the key column: the check's box matches the reply rows' key width and gap. */}
         <span className="flex h-[19px] w-4.5 shrink-0 items-center justify-center">
-          {skipped ? (
-            <Minus aria-hidden className="size-3.5 text-muted-foreground" />
-          ) : (
-            <Check aria-hidden className="size-3.5 text-theme-accent" />
-          )}
+          <Check aria-hidden className="size-3.5 text-theme-accent" />
         </span>
         <span
           title={`${botItemQuestionLine(question)}: ${words}`}
-          className={cn(
-            'line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]',
-            skipped ? 'text-muted-foreground' : 'text-foreground'
-          )}
+          className="line-clamp-2 min-w-0 flex-1 text-foreground [overflow-wrap:anywhere]"
         >
           <span className="text-muted-foreground">{label}:</span> {words}
         </span>

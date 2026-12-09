@@ -328,12 +328,7 @@ export class TerminalHost {
       pendingCreations: this.pendingCreations,
       getKilledTombstoneIds: () => this.killedTombstones.list(),
       addKilledTombstone: (id) => this.killedTombstones.record(id),
-      isAutomaticSession: (id) => this.spawnOptions.spawnGate?.isLiveAutomatic(id) === true,
-      onAdoptedSessionsAdded: (adopted) => this.spawnOptions.spawnGate?.adoptLiveSessions(adopted),
-      onAdoptedSessionExit: (id) => {
-        this.spawnOptions.spawnGate?.onSessionExit(id)
-        this.handleSessionExit(id, undefined)
-      },
+      onAdoptedSessionExit: (id) => this.handleSessionExit(id, undefined),
       reportReadinessEvent: this.reportReadinessEvent
     }
   }

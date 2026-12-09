@@ -1,6 +1,5 @@
 // A bot's page opens with its panel showing until the owner closes it there; Orca then remembers, per bot.
-// Leaving bots puts back how the panel was before, so other workspaces keep their own choice; that choice
-// lives in the store (and is what persists), so a restart or an unmounted sidebar cannot lose it.
+// Leaving bots puts back how the panel was before, so other workspaces keep their own choice.
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { useBotForWorkspace } from './bot-workspace'
@@ -57,21 +56,22 @@ export function botPanelStep(
 ): BotPanelStep {
   const requested =
     current.routeRequestId !== previous.routeRequestId || current.open !== previous.open
-  // Off bots always clears it, so a remount after leaving a bot page cannot keep a stale choice.
-  if (!current.botId) {
+  if (current.botId !== previous.botId) {
+    if (current.botId) {
+      const before = beforeBots ?? previous.open
+      const wanted = !closedBots.has(current.botId)
+      return requested || wanted === current.open
+        ? { beforeBots: before }
+        : { open: wanted, beforeBots: before }
+    }
     return requested || beforeBots === null || beforeBots === current.open
       ? { beforeBots: null }
       : { open: beforeBots, beforeBots: null }
   }
-  if (current.botId !== previous.botId) {
-    const before = beforeBots ?? previous.open
-    const wanted = !closedBots.has(current.botId)
-    return requested || wanted === current.open
-      ? { beforeBots: before }
-      : { open: wanted, beforeBots: before }
-  }
   // The owner's own toggle is remembered; a reveal that opens the panel decides nothing for next time.
-  return current.open !== previous.open && current.routeRequestId === previous.routeRequestId
+  return current.botId &&
+    current.open !== previous.open &&
+    current.routeRequestId === previous.routeRequestId
     ? { remember: { botId: current.botId, closed: !current.open }, beforeBots }
     : { beforeBots }
 }
@@ -83,21 +83,19 @@ export function useBotPanelMemory(): void {
   const open = useAppStore((s) => s.rightSidebarOpen)
   const routeRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
   const last = useRef<BotPanelFrame>({ botId: null, open, routeRequestId })
+  const beforeBots = useRef<boolean | null>(null)
 
   // Why an effect: the panel follows navigation, which arrives from many places outside this hook.
   useEffect(() => {
     const current = { botId, open, routeRequestId }
-    const beforeBots = useAppStore.getState().rightSidebarOpenBeforeBots
-    const step = botPanelStep(last.current, current, beforeBots, readClosed())
+    const step = botPanelStep(last.current, current, beforeBots.current, readClosed())
     last.current = current
+    beforeBots.current = step.beforeBots
     if (step.remember) {
       rememberClosed(step.remember.botId, step.remember.closed)
     }
-    if (step.open !== undefined || step.beforeBots !== beforeBots) {
-      useAppStore.setState({
-        rightSidebarOpenBeforeBots: step.beforeBots,
-        ...(step.open !== undefined && { rightSidebarOpen: step.open })
-      })
+    if (step.open !== undefined) {
+      useAppStore.getState().setRightSidebarOpen(step.open)
     }
   }, [botId, open, routeRequestId])
 }

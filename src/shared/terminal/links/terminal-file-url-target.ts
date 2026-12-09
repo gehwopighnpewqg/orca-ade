@@ -18,8 +18,6 @@ export type TerminalFileUrlTargetOptions = {
   allowUncHost?: boolean
   /** Permit only this specific non-WSL UNC server (the workspace's own SMB host). */
   allowedUncHost?: string | null
-  /** This machine's hostname; a file URL naming it is local, like `localhost` (RFC 8089). */
-  localHostname?: string | null
 }
 
 // Why: taken whole or not at all, so `#L10n-guide` and `#L1/x` end at `#` as before.
@@ -59,12 +57,7 @@ export function resolveTerminalFileUrlTarget(
     const permitted =
       options.allowUncHost === true || isSameUncHost(targetHost, options.allowedUncHost)
     if (!permitted) {
-      if (!isSameUncHost(parsed.hostname, options.localHostname)) {
-        return null
-      }
-      const local = new URL(parsed)
-      local.hostname = ''
-      return resolveTerminalFileUrlTarget(local, options)
+      return null
     }
   }
 

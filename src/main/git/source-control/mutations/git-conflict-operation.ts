@@ -63,7 +63,7 @@ export async function readOperationInProgress(
 }
 
 /** Treat inaccessible paths as absent without throwing. */
-export async function pathExists(target: string): Promise<boolean> {
+async function pathExists(target: string): Promise<boolean> {
   try {
     await access(target)
     return true

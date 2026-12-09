@@ -7,7 +7,6 @@ import {
   pluginDeclarativeRenderIdentity,
   type PluginDeclarativeAckPayload
 } from '../../../../../../shared/plugins/declarative/plugin-declarative-messages'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { translate } from '@/i18n/i18n'
 import type { PluginFrameDeclarativeChannel } from '../../../plugins/frames/plugin-frame-host'
 import {
@@ -43,7 +42,7 @@ function invalidTreeMessage(): string {
 function clamp(message: string): string {
   const flat = message.replace(/\s+/g, ' ').trim()
   return flat.length > PLUGIN_DECLARATIVE_ERROR_MAX_CHARS
-    ? `${sliceAtCodeUnitLimit(flat, PLUGIN_DECLARATIVE_ERROR_MAX_CHARS - 1)}…`
+    ? `${flat.slice(0, PLUGIN_DECLARATIVE_ERROR_MAX_CHARS - 1)}…`
     : flat
 }
 

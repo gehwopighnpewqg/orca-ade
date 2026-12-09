@@ -143,8 +143,7 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     onWindowFocused: () => noopUnsubscribe,
     // Why: the runtime RPC has no progress stream, so the panel keeps its plain spinner here.
     getScanProgress: () => Promise.resolve(null),
-    onScanProgress: () => noopUnsubscribe,
-    onScanPartialSessions: () => noopUnsubscribe
+    onScanProgress: () => noopUnsubscribe
   }
 }
 

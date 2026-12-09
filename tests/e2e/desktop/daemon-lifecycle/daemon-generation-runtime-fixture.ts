@@ -29,7 +29,6 @@ export type DaemonGenerationRuntime = {
   daemonDir: string
   entryPath: string
   reconnectClientEntryPath: string
-  unroutedAttachEntryPath: string
   legacyCloseClientEntryPath: string
   canaryPath: string
   electronPath: string
@@ -128,7 +127,6 @@ export async function createDaemonGenerationRuntime(
   mkdirSync(daemonDir, { recursive: true })
   const entryPath = path.join(rootDir, 'daemon-generation-entry.cjs')
   const reconnectClientEntryPath = path.join(rootDir, 'daemon-generation-reconnect-client.cjs')
-  const unroutedAttachEntryPath = path.join(rootDir, 'daemon-generation-unrouted-attach.cjs')
   const legacyCloseClientEntryPath = path.join(rootDir, 'daemon-generation-legacy-close-client.cjs')
   const repoRoot = process.cwd()
   // ESM imports in the bundled fixture resolve from its temp directory, not NODE_PATH.
@@ -146,10 +144,6 @@ export async function createDaemonGenerationRuntime(
     reconnectClientEntryPath
   )
   await buildFixtureEntry(
-    path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-unrouted-attach.ts'),
-    unroutedAttachEntryPath
-  )
-  await buildFixtureEntry(
     path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-legacy-close-client.ts'),
     legacyCloseClientEntryPath
   )
@@ -159,7 +153,6 @@ export async function createDaemonGenerationRuntime(
     daemonDir,
     entryPath,
     reconnectClientEntryPath,
-    unroutedAttachEntryPath,
     legacyCloseClientEntryPath,
     canaryPath: path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-canary.cjs'),
     electronPath: resolveElectronExecutable(repoRoot),

@@ -20,10 +20,7 @@ import {
   type NewTabAgentMenuRow
 } from './agent-launch-picker-rows'
 import type { TuiAgent } from '../catalog/tui-agent'
-import type {
-  AgentChatPermissionChoice,
-  AgentChatPermissionMode
-} from '../permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionMode } from '../permissions/agent-chat-permission-mode'
 import type { CurrentActionSelection } from '../../source-control/ai/recipes/source-control-action-selection'
 
 export type AgentPickerSurface = 'chat' | 'terminal'
@@ -33,18 +30,6 @@ export type AgentPickerModel = AgentSessionModelOption & {
   /** Listed only by a matching search, or while it is the current choice. */
   hidden?: true
 }
-export type AgentPickerKeptDefaultPermission =
-  | {
-      status: 'ready'
-      choice: AgentChatPermissionChoice
-      badgeLabel: string
-      tooltip: string
-    }
-  | {
-      status: 'unavailable'
-      label: string
-      badgeLabel: string
-    }
 export type AgentPickerEntry = {
   textGeneration?: TextActionPickerCatalog
   agent: TuiAgent
@@ -68,10 +53,7 @@ export type AgentPickerEntry = {
   structuredDefaultsPending?: boolean
   /** Chooses a setup to keep (a bot's), not a launch: these permissions in the card with
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
-  keptSetup?: {
-    permissions?: readonly AgentChatPermissionMode[]
-    defaultPermission?: AgentPickerKeptDefaultPermission
-  }
+  keptSetup?: { permissions?: readonly AgentChatPermissionMode[]; inheritLabel?: string }
 }
 export type AgentPickerDraft = {
   agent: TuiAgent

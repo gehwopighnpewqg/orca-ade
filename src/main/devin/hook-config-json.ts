@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 /** Devin documents config.json as JSONC; stock JSON.parse rejects comments. */
 export function readDevinHooksConfig(configPath: string): HooksConfig | null {
@@ -71,8 +70,7 @@ export function parseDevinHooksConfigText(
   diagnosticName: string
 ): HooksConfig | null {
   const errors: ParseError[] = []
-  // Devin loads a config.json saved with a BOM; jsonc-parser reports it as a syntax error.
-  const parsed = parseJsonc(withoutByteOrderMark(text), errors)
+  const parsed = parseJsonc(text, errors)
   if (errors.length > 0) {
     console.warn(
       `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`

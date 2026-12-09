@@ -8,7 +8,6 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
-import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
 
 /** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
 type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
@@ -74,9 +73,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
     }
     const next = byDistro(list)
     if (loaded) {
-      const previous = useWslMoveOrchestratorStatus.getState().records
-      announce(previous, next)
-      refreshWslMoveHostCatalogs(previous, next)
+      announce(useWslMoveOrchestratorStatus.getState().records, next)
     }
     loaded = true
     useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })

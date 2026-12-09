@@ -1,16 +1,10 @@
 import {
-  advanceAgentPickerJobModel,
   agentPickerCatalogJobs,
   AgentPickerCatalogRetries,
-  clearAgentPickerJobDemand,
-  demandAgentPickerJobModel,
-  projectAgentPickerEntries,
-  requeueAgentPickerCatalogs,
-  resetAgentPickerJob,
   updateAgentPickerCatalog,
-  type AgentPickerCatalogJob,
-  type AgentPickerSupportRead
+  type AgentPickerCatalogJob
 } from './agent-picker-catalog-jobs'
+import { shallow } from 'zustand/shallow'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type {
   AgentPickerAcquisitionObserver as Observer,
@@ -20,6 +14,10 @@ import type {
 /** Pending local IPC outlives observers; matching menus must retain its physical owner. */
 const pending = new Map<string, AgentPickerAcquisition>()
 type ReadKind = 'catalog' | 'refresh' | 'support'
+type SupportRead = {
+  state: 'queued' | 'pending' | 'settled'
+  value?: AgentPickerEntry['structured']
+}
 
 class AgentPickerAcquisition {
   readonly observers = new Set<Observer>()
@@ -28,7 +26,7 @@ class AgentPickerAcquisition {
   private demand?: AbortController
   private outstanding = { catalog: 0, refresh: 0, support: 0 }
   private queued: Record<ReadKind, Set<number>>
-  private supports = new Map<number, AgentPickerSupportRead>()
+  private supports = new Map<number, SupportRead>()
   private jobs: AgentPickerCatalogJob[]
   private defaults: AgentPickerEntry[]
   private stopInvalidation?: () => void
@@ -63,13 +61,24 @@ class AgentPickerAcquisition {
     this.observers.add(observer)
     if (first) {
       if (this.demand) {
-        this.jobs = this.jobs.map(resetAgentPickerJob)
+        this.jobs = this.jobs.map((job) => ({ ...job }))
       }
       this.demand = new AbortController()
       this.outstanding = { catalog: 0, refresh: 0, support: this.outstanding.support }
       this.stopInvalidation = this.reads.subscribeInvalidation?.(() => {
         this.outstanding = { catalog: 0, refresh: 0, support: this.outstanding.support }
-        this.requeueCatalogs((v) => this.reads.refreshOnInvalidation?.(v) !== false, 'invalidate')
+        this.jobs = this.jobs.map((job, index) => {
+          if (this.reads.refreshOnInvalidation?.(this.entries[job.index]) === false) {
+            return job
+          }
+          this.queued.refresh.delete(index)
+          this.entries = updateAgentPickerCatalog(this.entries, job, {
+            catalog: { origin: 'unknown' },
+            catalogRead: 'pending'
+          })
+          this.queued.catalog.add(index)
+          return { ...job }
+        })
         this.publish()
         this.admit('catalog')
       })
@@ -120,39 +129,48 @@ class AgentPickerAcquisition {
   private project(reopen = false) {
     const defaults =
       reopen && this.reads.settings && !this.settingsPending ? this.initial : this.defaults
-    return projectAgentPickerEntries(defaults, this.entries, this.supports, reopen)
+    return defaults.map((entry, i) => {
+      const read = this.supports.get(i)
+      const current = read && !(reopen && read.state === 'settled')
+      const next = {
+        ...entry,
+        catalog: this.entries[i].catalog,
+        catalogRead: this.entries[i].catalogRead,
+        ...(read
+          ? {
+              structured: (current && read.value) || entry.structured,
+              structuredDefaultsPending:
+                !current ||
+                read.state !== 'settled' ||
+                (!read.value && entry.structuredDefaultsPending !== false)
+            }
+          : {})
+      }
+      return shallow(this.entries[i], next) ? this.entries[i] : next
+    })
   }
 
   /** Reads an agent's models again while the picker stays open, as reopening it would; with
    *  `relist`, the host lists them again first. */
   retry(agent: string, relist = false) {
     if (this.observers.size) {
-      this.requeueCatalogs((view) => view.agent === agent, relist ? 'relist' : undefined)
+      this.requeueCatalogs((view) => view.agent === agent, relist)
       this.publish()
       this.admit('catalog')
     }
   }
 
-  /** Probes one unobserved model's efforts on demand without clearing the visible model list. */
-  demandModel(agent: string, model: string) {
-    if (!this.observers.size || this.reads.canDiscoverEfforts === false) {
-      return
-    }
-    const index = demandAgentPickerJobModel(this.entries, this.jobs, agent, model)
-    if (index === -1) {
-      return
-    }
-    this.queued.refresh.delete(index)
-    this.queued.catalog.add(index)
-    this.admit('catalog')
-  }
-
   /** With `relist`, a read already running may answer from before the Refresh: it no longer counts. */
-  private requeueCatalogs(
-    matches: (view: AgentPickerEntry) => boolean,
-    mode?: 'relist' | 'invalidate'
-  ) {
-    this.entries = requeueAgentPickerCatalogs(this.entries, this.jobs, this.queued, matches, mode)
+  private requeueCatalogs(matches: (view: AgentPickerEntry) => boolean, relist = false) {
+    for (const [index, job] of this.jobs.entries()) {
+      const view = this.entries[job.index]
+      if ((relist || view.catalogRead !== 'pending') && matches(view)) {
+        this.jobs[index] = relist ? { ...job, relist } : job
+        this.queued.refresh.delete(index)
+        this.queued.catalog.add(index)
+        this.entries = updateAgentPickerCatalog(this.entries, job, { catalogRead: 'pending' })
+      }
+    }
   }
 
   currentEntries() {
@@ -179,18 +197,8 @@ class AgentPickerAcquisition {
     const job = this.jobs[index]
     const signal = this.demand!.signal
     // A Refresh waits for the listing it starts, or the answer is the catalog from before it.
-    const catalog = await this.reads.catalog(
-      entry,
-      wait || !!job.relist,
-      signal,
-      job.relist,
-      job.selectedModel
-    )
-    if (job !== this.jobs[index] || (signal.aborted && this.observers.size > 0)) {
-      return
-    }
-    if (!catalog) {
-      clearAgentPickerJobDemand(job)
+    const catalog = await this.reads.catalog(entry, wait || !!job.relist, signal, job.relist)
+    if (job !== this.jobs[index] || (signal.aborted && this.observers.size > 0) || !catalog) {
       return
     }
     delete job.relist
@@ -199,15 +207,13 @@ class AgentPickerAcquisition {
       !signal.aborted &&
       this.observers.size > 0 &&
       (catalog.waitExpired === true || catalog.listingInProgress === true)
+    if (refresh) {
+      this.queued.refresh.add(index)
+    }
     this.entries = updateAgentPickerCatalog(this.entries, job, {
       catalog,
       catalogRead: refresh ? 'pending' : 'settled'
     })
-    if (refresh) {
-      this.queued.refresh.add(index)
-    } else if (advanceAgentPickerJobModel(this.entries, this.jobs, index)) {
-      this.queued.catalog.add(index)
-    }
   }
 
   private admit(kind: ReadKind) {
@@ -244,11 +250,9 @@ class AgentPickerAcquisition {
                     this.admit('catalog')
                   }
                 }
-                const catalogRead = this.retries.failed(error, job, this.observers.size > 0, retry)
-                if (catalogRead !== 'pending') {
-                  clearAgentPickerJobDemand(job)
-                }
-                this.entries = updateAgentPickerCatalog(this.entries, job, { catalogRead })
+                this.entries = updateAgentPickerCatalog(this.entries, job, {
+                  catalogRead: this.retries.failed(error, job, this.observers.size > 0, retry)
+                })
               }
             })
           : this.reads
@@ -309,10 +313,6 @@ export function observeAgentPickerAcquisition(
 
 export function retryAgentPickerCatalog(key: string, agent: string, relist = false) {
   pending.get(key)?.retry(agent, relist)
-}
-
-export function demandAgentPickerModelEfforts(key: string, agent: string, model: string) {
-  pending.get(key)?.demandModel(agent, model)
 }
 
 export function currentAgentPickerAcquisition(key: string) {

@@ -1,5 +1,5 @@
 // The synchronous disk call that ran longest into the stall probe's next gap, so a long gap can name it.
-// Scalars hold references to existing strings; recording allocates only the transient threadCpuUsage() object.
+// Scalars hold references to existing strings: recording allocates nothing.
 import {
   clearMainBlockingCall,
   mainBlockingCallSlotActive,
@@ -13,14 +13,12 @@ const MAX_NESTED_CALLS = 8
 const nestedSources: string[] = Array.from({ length: MAX_NESTED_CALLS }, () => '')
 const nestedLabels: string[] = Array.from({ length: MAX_NESTED_CALLS }, () => '')
 const nestedStarts: number[] = Array.from({ length: MAX_NESTED_CALLS }, () => 0)
-const nestedCpuStarts: number[] = Array.from({ length: MAX_NESTED_CALLS }, () => -1)
 let depth = 0
 let longestSource = ''
 let longestLabel = ''
 let longestStartedAt = 0
 let longestMs = -1
 let longestOverlapMs = 0
-let longestCpuMs: number | undefined
 /** The next tick's due time: a call that ended before it cannot have delayed that tick. */
 let countFrom = 0
 
@@ -30,16 +28,6 @@ export type SyncCallRecord = {
   /** performance.now() clock. */
   startedAtMs: number
   durationMs: number
-  /** Main-thread CPU time consumed during the call, when measured. */
-  cpuMs?: number
-}
-
-function readThreadCpuMs(): number {
-  if (typeof process.threadCpuUsage !== 'function') {
-    return -1
-  }
-  const { user, system } = process.threadCpuUsage()
-  return (user + system) / 1_000
 }
 
 /** Only the main thread records; worker threads would keep a record nobody reads. */
@@ -70,7 +58,6 @@ export function enterSyncCall(source: string, label: string): number {
     nestedSources[depth] = source
     nestedLabels[depth] = shown
     nestedStarts[depth] = startedAt
-    nestedCpuStarts[depth] = recording ? readThreadCpuMs() : -1
     publishMainBlockingCall(source, shown, startedAt, isPathSource(source))
   }
   depth += 1
@@ -82,7 +69,6 @@ export function exitSyncCall(startedAt: number, source: string, label: string): 
     return
   }
   depth -= 1
-  const startCpuMs = depth >= 0 && depth < MAX_NESTED_CALLS ? nestedCpuStarts[depth] : -1
   if (depth === 0) {
     clearMainBlockingCall()
   } else if (depth < MAX_NESTED_CALLS) {
@@ -96,14 +82,7 @@ export function exitSyncCall(startedAt: number, source: string, label: string): 
     )
   }
   if (recording) {
-    const endedAt = performance.now()
-    const overlapMs = endedAt - Math.max(startedAt, countFrom)
-    if (overlapMs > 0 && overlapMs > longestOverlapMs) {
-      const endCpuMs = startCpuMs >= 0 ? readThreadCpuMs() : -1
-      const cpuMs =
-        startCpuMs >= 0 && endCpuMs >= 0 ? Math.max(0, endCpuMs - startCpuMs) : undefined
-      recordSyncCall(source, label, startedAt, endedAt, cpuMs)
-    }
+    recordSyncCall(source, label, startedAt, performance.now())
   }
 }
 
@@ -112,8 +91,7 @@ export function recordSyncCall(
   source: string,
   label: string,
   startedAt: number,
-  endedAt: number,
-  cpuMs?: number
+  endedAt: number
 ): void {
   const overlapMs = endedAt - Math.max(startedAt, countFrom)
   if (overlapMs > 0 && overlapMs > longestOverlapMs) {
@@ -122,7 +100,6 @@ export function recordSyncCall(
     longestStartedAt = startedAt
     longestMs = endedAt - startedAt
     longestOverlapMs = overlapMs
-    longestCpuMs = cpuMs
   }
 }
 
@@ -134,8 +111,7 @@ export function longestSyncCall(): SyncCallRecord | null {
         source: longestSource,
         label: longestLabel,
         startedAtMs: longestStartedAt,
-        durationMs: longestMs,
-        ...(longestCpuMs === undefined ? {} : { cpuMs: longestCpuMs })
+        durationMs: longestMs
       }
 }
 
@@ -143,7 +119,6 @@ export function longestSyncCall(): SyncCallRecord | null {
 export function resetSyncCalls(nextTickDueAtMs = 0): void {
   longestMs = -1
   longestOverlapMs = 0
-  longestCpuMs = undefined
   countFrom = nextTickDueAtMs
 }
 

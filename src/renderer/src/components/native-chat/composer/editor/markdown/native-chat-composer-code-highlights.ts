@@ -2,10 +2,6 @@ import {
   createIncrementalSyntaxTokenizer,
   type SyntaxProgress
 } from '@/lib/syntax-highlighting/incremental-syntax-tokenizer'
-import {
-  readDocumentColorScheme,
-  type SyntaxColorScheme
-} from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { scheduleSyntaxHighlighting } from '@/lib/syntax-highlighting/syntax-highlight-scheduler'
 import {
   loadedSyntaxHighlighter,
@@ -18,7 +14,6 @@ const MAX_HIGHLIGHTED_CODE = 50_000
 
 type Block = {
   language: string
-  theme: SyntaxColorScheme
   tokenize: (code: string, budgetMs: number) => SyntaxProgress
   code: string
   progress: SyntaxProgress | null
@@ -27,10 +22,7 @@ type Block = {
 
 /** One editor's code-block coloring, keyed by each block's opening line; `refresh` redraws once
  *  a grammar loads or a long block finishes coloring. */
-export function createComposerCodeHighlights(
-  refresh: () => void,
-  getTheme: () => SyntaxColorScheme = readDocumentColorScheme
-) {
+export function createComposerCodeHighlights(refresh: () => void) {
   const blocks = new Map<number, Block>()
   const loading = new Set<string>()
   return {
@@ -53,14 +45,12 @@ export function createComposerCodeHighlights(
         }
         return null
       }
-      const theme = getTheme()
       let block = blocks.get(open)
-      if (block?.language !== language || block.theme !== theme) {
+      if (block?.language !== language) {
         block?.cancel?.()
         block = {
           language,
-          theme,
-          tokenize: createIncrementalSyntaxTokenizer(highlighter, theme),
+          tokenize: createIncrementalSyntaxTokenizer(highlighter),
           code: '',
           progress: null
         }

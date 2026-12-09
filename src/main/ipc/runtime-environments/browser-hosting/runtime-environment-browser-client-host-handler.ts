@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   BrowserClientHostPlacementPreparationRequest,
@@ -16,7 +17,7 @@ export function registerRuntimeEnvironmentBrowserClientHostHandler(
     getUserDataPath: () => string
     getSettings: () => Pick<GlobalSettings, 'browserClientHostedRemoteEnabled'>
   },
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle(
     'runtimeEnvironments:prepareBrowserClientHostPlacement',
@@ -29,7 +30,7 @@ export function registerRuntimeEnvironmentBrowserClientHostHandler(
         : prepareRuntimeEnvironmentBrowserPlacement(options.getUserDataPath(), { ...args, enabled })
     }
   )
-  ipc.handle(
+  ipcMain.handle(
     'runtimeEnvironments:browserClientHostViewer',
     (_event, environmentId: unknown): BrowserClientHostViewer | null =>
       typeof environmentId === 'string' ? pairedRuntimeBrowserClientHostViewer(environmentId) : null

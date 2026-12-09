@@ -60,7 +60,6 @@ function createHealFixture(threadCount: number): CodexSessionIndexHealPaths {
 
 const fakeAppServer: CodexSessionIndexHealOptions = {
   interBatchDelayMs: 0,
-  readIndexedThreads: async () => ({ kind: 'missing' }),
   buildInvocation: (_codexHomePath, timeoutMs) => ({
     command: 'codex',
     args: [],
@@ -73,18 +72,18 @@ const fakeAppServer: CodexSessionIndexHealOptions = {
 
 // Guards #60849: one sync ledger append per thread froze main for seconds under antivirus scans.
 it('records each heal batch with one async ledger append', async () => {
-  const paths = createHealFixture(600)
+  const paths = createHealFixture(120)
 
   const summary = await runCodexSessionIndexHeal(paths, fakeAppServer)
 
-  expect(summary).toMatchObject({ outcome: 'completed', healedThreads: 600 })
+  expect(summary).toMatchObject({ outcome: 'completed', healedThreads: 120 })
   expect(ledgerWrites.appends).toBe(3)
   // The reader must recognize every record the writer produced, or the next launch re-heals them.
   expect(await collectPendingHealThreads(paths)).toEqual([])
 })
 
 it('stops after a failed ledger append without certifying the pass', async () => {
-  const paths = createHealFixture(600)
+  const paths = createHealFixture(120)
   ledgerWrites.fail = true
 
   const summary = await runCodexSessionIndexHeal(paths, fakeAppServer)
@@ -92,5 +91,5 @@ it('stops after a failed ledger append without certifying the pass', async () =>
   expect(summary.outcome).toBe('aborted')
   expect(ledgerWrites.appends).toBe(1)
   expect(existsSync(paths.healMarkerPath)).toBe(false)
-  expect(await collectPendingHealThreads(paths)).toHaveLength(600)
+  expect(await collectPendingHealThreads(paths)).toHaveLength(120)
 })

@@ -1,7 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import { connect } from 'node:net'
-import { StringDecoder } from 'node:string_decoder'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
@@ -144,7 +143,6 @@ export function waitForSystemSshForwardStartup(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let stderr = ''
-    const stderrDecoder = new StringDecoder('utf8')
     let settled = false
     let probeTimer: ReturnType<typeof setTimeout> | null = null
     let graceTimer: ReturnType<typeof setTimeout> | null = null
@@ -170,13 +168,12 @@ export function waitForSystemSshForwardStartup(
     }
     const onAbort = (): void => finish(() => reject(createSshOperationAbortError()))
     const onStderr = (chunk: Buffer): void => {
-      stderr += stderrDecoder.write(chunk)
+      stderr += chunk.toString('utf-8')
     }
     const onError = (error: Error): void => {
       finish(() => reject(error))
     }
     const onExit = (code: number | null): void => {
-      stderr += stderrDecoder.end()
       finish(() => reject(systemSshForwardError(code, stderr, localPort)))
     }
     const scheduleProbe = (): void => {

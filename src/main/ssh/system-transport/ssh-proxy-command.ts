@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import { Duplex } from 'node:stream'
-import { StringDecoder } from 'node:string_decoder'
 import type { Socket as NetSocket } from 'node:net'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
@@ -131,9 +130,8 @@ export function spawnProxyCommand(
     }
   }
   // Drain stderr or its full pipe blocks the proxy and looks like hung SSH.
-  const stderrDecoder = new StringDecoder('utf8')
   const onStderrData = (data: Buffer): void => {
-    const text = stderrDecoder.write(data).trimEnd()
+    const text = data.toString('utf-8').trimEnd()
     if (text) {
       console.error(`[ssh-proxy-command] ${text}`)
     }

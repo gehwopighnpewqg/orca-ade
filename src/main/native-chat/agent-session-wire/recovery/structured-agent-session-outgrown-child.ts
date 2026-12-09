@@ -189,10 +189,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
   }
   const unchanged = unchangedSince(session, child)
   const work = await deps.work.currentWork()
-  const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
   const owes = () =>
     structuredAgentSessionChildHasOpenWork(deps.work, work) ||
-    (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+    owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())
   if (owes()) {
     return
   }

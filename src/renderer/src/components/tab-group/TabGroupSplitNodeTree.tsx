@@ -62,8 +62,6 @@ function SplitNode({
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
         isTopEdge={edges.top}
-        isShellTopStrip={edges.top && reserveAppChrome}
-        outerEdges={edges}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         reservedRightWidth={edges.top && edges.right ? reservedTopRightWidth : undefined}
         reserveClosedExplorerToggleSpace={edges.top && edges.right && reserveAppChrome}

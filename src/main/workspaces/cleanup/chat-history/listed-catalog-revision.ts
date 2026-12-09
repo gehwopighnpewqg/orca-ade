@@ -4,14 +4,8 @@ import {
   WORKTREE_METADATA_DOMAINS
 } from '../../../persistence/profile-save-domains'
 
-// Besides the catalog domains, the listed catalog reads worktree metadata, bots, and workspace settings.
-const LISTED_DOMAINS: ReadonlySet<string> = new Set([
-  ...WORKTREE_METADATA_DOMAINS,
-  'settings',
-  'bots',
-  'botsNewerAgents',
-  'botOfferDrafts'
-])
+// Besides the catalog domains, the listed catalog reads worktree metadata and the workspace settings.
+const LISTED_DOMAINS: ReadonlySet<string> = new Set([...WORKTREE_METADATA_DOMAINS, 'settings'])
 const counters = new WeakMap<RuntimeStore, { value: number }>()
 
 /**

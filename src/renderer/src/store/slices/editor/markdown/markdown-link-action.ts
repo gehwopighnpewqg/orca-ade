@@ -85,6 +85,7 @@ export function createMarkdownLinkAction(
         return
       }
 
+      const anchor = target.kind === 'markdown' ? target.anchor : undefined
       const isCurrent = beginLinkOpenRequest()
       const openEditTarget = (
         file: {
@@ -123,8 +124,8 @@ export function createMarkdownLinkAction(
           }
         )
         // openFile already cleared any earlier anchor; the markdown surface drops it in source mode.
-        if (target.anchor && line === undefined && language === 'markdown') {
-          get().setPendingMarkdownAnchor({ fileId, anchor: target.anchor })
+        if (anchor && line === undefined && language === 'markdown') {
+          get().setPendingMarkdownAnchor({ fileId, anchor })
         }
         if (line !== undefined) {
           // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.

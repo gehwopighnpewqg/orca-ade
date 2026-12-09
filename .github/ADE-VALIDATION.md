@@ -1,0 +1,35 @@
+# Orca ADE — validation and handoff
+
+## Canonical repository
+
+- Work on `main`. Its new working tree is deliberately based on the verified v1.4.301 candidate, not on the newer divergent former main.
+- Original upstream baseline: `0d5826289f07aabb866cca45184c65bc7121d58f` (v1.4.301).
+- Former main preserved in the first-parent history: `eafcc147bd1fb97f3217b030a1a9f475655772b8`.
+- Security candidate tested in runs 2 and 3: `99afecbc5f6ab62e5d4d09ab0f87c5bccdd1bed8`.
+- Former validation branch head retained as the second parent: `345fdbf44e86ea52b193c88d44d1e46bb1a07c93`.
+- [PR #1](https://github.com/gehwopighnpewqg/orca-ade/pull/1) records the historical hardening changes. Consolidation is not a conventional source merge and is not release acceptance.
+
+## CI and operator workflow
+
+Exactly one active workflow on main: `.github/workflows/ade-validation.yml`. It accepts manual dispatch only on main in this repository, with read-only contents access, full-SHA action references and checkout of the exact dispatch commit (`github.sha`). No signing, installer, release, or publishing. `verify` runs targeted source verification; `research` builds the non-installable Windows research directory and independently fingerprints the original upstream file. A research run is not a substitute for verification of modified code.
+
+One-time migration: keep Actions disabled until main becomes default, the obsolete branches ade/base-v1.4.301, ade/security-hardening and ade/validation are removed, and the sole workflow on main is confirmed. Their commits remain reachable in main's history. Then enable Actions with full-length SHA requirement. Subsequent ordinary changes need no Actions toggling. Do not re-enable inherited workflows or dispatch historical workflows.
+
+## Recorded evidence
+
+| Run | Candidate | Result |
+| --- | --- | --- |
+| [1](https://github.com/gehwopighnpewqg/orca-ade/actions/runs/48302025048) | d2dfb52 | FAIL: stale orcaBuildIdentity references. CLI and 8 targeted tests passed. |
+| [2](https://github.com/gehwopighnpewqg/orca-ade/actions/runs/48309625110) | 99afecb | PASS: main, renderer, CLI typecheck; 5 test files / 8 tests; dependency policy passed with moderate glob@7.2.3 finding (GHSA-c6wh-w8c3-cv3g). |
+| [3](https://github.com/gehwopighnpewqg/orca-ade/actions/runs/48311954733) | 99afecb | PASS: upstream static fingerprint and Windows x64 research build. 45 of 51 Windows binaries did not meet trusted-signature policy. No SSH template. |
+
+Run 3: official installer SHA256 3d27efe0fcd169711205ba91e1b25f17181a9989a957e0d2a23aa7a52e75d6a9; exact detected renderer file wasm-4KdTHw0F.js, 211962 bytes, SHA256 43079c110c363079e09b6702590a17a33efef9843910746a797ed51216056c49 reproduced in locally built renderer. This is provenance/reproduction evidence, not a semantic malware verdict. Microsoft submission deferred by operator. Reports: [upstream](https://github.com/gehwopighnpewqg/orca-ade/actions/runs/48311954733/artifacts/16290240959), [Windows](https://github.com/gehwopighnpewqg/orca-ade/actions/runs/48311954733/artifacts/16291621670). Artifacts expire; retain exact run IDs and hashes. The dependency inventory is not a complete SBOM.
+
+## Remaining gates
+
+1. Windows portable identity and data/daemon/IPC/CLI/hooks separation; no NSIS installer. Inventory all shared paths and deny unapproved writes to existing profiles. Namespace separation is not a security sandbox.
+2. Package an audited linux-x64-glibc orcad template using upstream build/verification, without bypassing full-template validation or importing unverified release binaries. Verify the remote deployment path, no unexpected ports/permissions/downloads, synthetic SSH test before real agent-dev. Existing VM and agent CLI tools remain unchanged without explicit approval.
+3. Continue semantic JS/WASM, dependency and privilege/network review. Investigate moderate glob finding. Verify remaining RPC/IPC/credential/relay paths; preserve explicit authorization checks.
+4. Dynamic security and functional tests in an authorized isolated environment, with synthetic credentials and Defender active. Full applicable regression and release gates remain NOT RUN. No application execution on corporate Windows until approval. Microsoft verdict, separate signing infrastructure and NSIS deferred; detector and corporate policy may still block use.
+
+No release or deployment is approved. A passing build is not permission to install or run the application. Do not alter the detected file or packaging to evade Defender. The first research package lacks orcad and complete identity isolation.

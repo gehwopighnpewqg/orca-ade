@@ -20,8 +20,6 @@ export type ResumeToastRow = Readonly<{
   failure?: ResumeFailure
   /** The host refused it without filing a failure: nothing to retry or dismiss, only to open. */
   openOnly?: true
-  /** Its chat is in the resume in flight: only Open is available until that resume settles. */
-  held?: true
 }>
 
 export type ResumeToastView = Readonly<{
@@ -101,20 +99,16 @@ export function resumeToastView(
       return { candidate, state: 'needs-you', openOnly: true }
     }
     const status = view?.statusBySession.get(candidate.sessionId)
-    // While chats resume, one outside their run still needs the person and keeps its own Resume.
     const state: ResumeToastRowState =
       status?.kind === 'resumed'
         ? 'resumed'
         : status?.kind === 'in-flight'
           ? 'resuming'
-          : failure || status || phase !== 'offer'
+          : failure || status || phase === 'finished'
             ? 'needs-you'
             : 'stopped'
-    const held = phase === 'resuming' && status !== undefined && state === 'needs-you'
     // A failure record describes the last attempt; once a chat is resuming or resumed it is stale.
-    const row =
-      failure && state === 'needs-you' ? { candidate, state, failure } : { candidate, state }
-    return held ? { ...row, held: true } : row
+    return failure && state === 'needs-you' ? { candidate, state, failure } : { candidate, state }
   })
   if (refused.size > 0) {
     const shown = new Set(rows.map((row) => row.candidate.sessionId))

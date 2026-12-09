@@ -135,8 +135,7 @@ export function useAgentPermissionOverrideNotice() {
             {more(vanished.length)}
           </div>
         ),
-        // Why: the label embeds the mode name, which in some locales is wider than the toast.
-        classNames: { actionButton: '!h-auto !min-h-8 !shrink !py-1' },
+        classNames: { content: '!basis-0', actionButton: '!m-0 !self-start' },
         ...(retained.length
           ? {
               action: {

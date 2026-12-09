@@ -111,7 +111,10 @@ export function mailRoot(
     )
     return scope.success ? scope.data : null
   }
-  const peerOperationId = peerAskTurn(groups, mail)
+  // Replies to cross-machine peer asks (and unpair notices on their threads) follow the turn that asked.
+  const peerOperationId =
+    (mail.reply_to ? groups.store.peerMailOperation(mail.reply_to) : null) ??
+    (mail.thread_id ? groups.store.peerMailOperation(mail.thread_id) : null)
   if (peerOperationId) {
     return operationRoot(groups, groupId, member, mail.id, peerOperationId)
   }
@@ -131,18 +134,6 @@ export function mailRoot(
     warnUnboundWorkerMail(mail.id, dispatch)
   }
   return operationRoot(groups, groupId, member, mail.id, operationId)
-}
-
-/** The room turn whose cross-machine ask a mail answers: its reply, or the unpair notice on its
- *  thread. Such mail follows the turn that asked. */
-export function peerAskTurn(
-  groups: BotGroupRuntime,
-  mail: Pick<MessageRow, 'thread_id' | 'reply_to'>
-): string | null {
-  return (
-    (mail.reply_to ? groups.store.peerMailOperation(mail.reply_to) : null) ??
-    (mail.thread_id ? groups.store.peerMailOperation(mail.thread_id) : null)
-  )
 }
 
 const warnedUnboundMail = new Set<string>()

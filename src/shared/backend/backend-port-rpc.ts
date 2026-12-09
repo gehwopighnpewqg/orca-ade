@@ -25,11 +25,15 @@ type Pending = {
   resolve(value: unknown): void
   reject(error: Error): void
   bucket: string
-  idleExempt?: true
   settled?: true
   release?: () => void
 }
-type Admitted = { bucket: string; state: AbortController | true }
+
+type Admitted = {
+  bucket: string
+  // Holds its cancel controller while running, then `true` until its reply is acked.
+  state: AbortController | true
+}
 
 /** Responses retain a credit until consumed, bounding a slow document's native port queue. */
 export class BackendPortRpc {
@@ -39,7 +43,6 @@ export class BackendPortRpc {
   private readonly admittedBudget: BackendRpcChannelBudget
   private readonly stallWatch: BackendRpcStallWatch
   private readonly lifetime = new AbortController()
-  private activeTrackedCalls = 0
   private activeStreams = 0
   private nextId = 1
   private nextPingId = 1
@@ -108,14 +111,9 @@ export class BackendPortRpc {
   }
 
   private readonly isInFlight = (): boolean =>
-    !this.closed && (this.activeTrackedCalls > 0 || this.activeStreams > 0)
+    !this.closed && (this.pending.size > 0 || this.activeStreams > 0)
 
-  call(
-    method: string,
-    params?: unknown,
-    signal?: AbortSignal,
-    options?: { idleExempt?: boolean }
-  ): Promise<unknown> {
+  call(method: string, params?: unknown, signal?: AbortSignal): Promise<unknown> {
     if (this.closed) {
       return Promise.reject(new Error('Orca disconnected. Try again after it reconnects.'))
     }
@@ -135,18 +133,13 @@ export class BackendPortRpc {
     }
     const id = String(this.nextId++)
     return new Promise((resolve, reject) => {
-      const idleExempt = options?.idleExempt === true
-      const call: Pending = { resolve, reject, bucket, ...(idleExempt ? { idleExempt: true } : {}) }
+      const call: Pending = { resolve, reject, bucket }
       this.pending.set(id, call)
-      if (!idleExempt) {
-        this.activeTrackedCalls += 1
-        this.stallWatch.arm(this.isInFlight)
-      }
+      this.stallWatch.arm(this.isInFlight)
       try {
         this.port.postMessage({ id, method, params })
       } catch (error) {
         this.pending.delete(id)
-        this.activeTrackedCalls = Math.max(0, this.activeTrackedCalls - (idleExempt ? 0 : 1))
         this.pendingBudget.release(bucket)
         this.stallWatch.sync(this.isInFlight)
         reject(error instanceof Error ? error : new Error(String(error)))
@@ -168,6 +161,7 @@ export class BackendPortRpc {
           this.close()
         }
       }
+      // A long-lived signal must not retain every finished call.
       call.release = () => signal.removeEventListener('abort', abort)
       signal.addEventListener('abort', abort, { once: true })
     })
@@ -179,17 +173,23 @@ export class BackendPortRpc {
     }
     this.closed = true
     this.stallWatch.clear()
-    this.activeTrackedCalls = this.activeStreams = 0
+    this.activeStreams = 0
     this.lifetime.abort()
-    this.detach.forEach((detach) => detach())
+    for (const detach of this.detach) {
+      detach()
+    }
     this.port.close()
-    this.pending.forEach((call) => {
+    for (const call of this.pending.values()) {
       call.release?.()
       call.reject(new Error('Orca disconnected. Try again after it reconnects.'))
-    })
+    }
     this.pending.clear()
     this.pendingBudget.clear()
-    this.admitted.forEach((entry) => entry.state !== true && entry.state.abort())
+    for (const entry of this.admitted.values()) {
+      if (entry.state !== true) {
+        entry.state.abort()
+      }
+    }
     this.admitted.clear()
     this.admittedBudget.clear()
     this.onDisconnect()
@@ -247,7 +247,6 @@ export class BackendPortRpc {
         return
       }
       this.pending.delete(reply.id)
-      this.activeTrackedCalls = Math.max(0, this.activeTrackedCalls - (call.idleExempt ? 0 : 1))
       this.pendingBudget.release(call.bucket)
       call.release?.()
       this.stallWatch.reset(this.isInFlight)

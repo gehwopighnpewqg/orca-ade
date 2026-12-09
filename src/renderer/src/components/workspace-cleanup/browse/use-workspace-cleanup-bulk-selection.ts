@@ -3,14 +3,12 @@ import {
   useEffect,
   useEffectEvent,
   useMemo,
-  useRef,
   type Dispatch,
   type SetStateAction
 } from 'react'
 import { toast } from 'sonner'
 import {
   canQueueWorkspaceCleanupCandidate,
-  WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS,
   type WorkspaceCleanupCandidate
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
@@ -63,32 +61,15 @@ export function useWorkspaceCleanupBulkSelection({
   selectedDisplayedCount: number
   toggleSelectAll: (selectAll: boolean) => void
 } {
-  // Track rows added by Select-all so fresh bot-hold exclusions prune bulk picks without overriding manual ticks.
-  const bulkSelectedIdsRef = useRef(new Set<string>())
-  const { unselectableIdentities, bulkExcludedIdentities } = useMemo(() => {
-    const unselectable = new Set<string>()
-    const bulkExcluded = new Set<string>()
+  const unselectableIdentities = useMemo(() => {
+    const identities = new Set<string>()
     for (const candidate of evidencedCandidates) {
-      const identity = getWorkspaceCleanupCandidateIdentity(candidate)
       if (!canQueueWorkspaceCleanupCandidate(candidate)) {
-        unselectable.add(identity)
-      }
-      if (
-        candidate.blockers.some((blocker) => WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS.has(blocker))
-      ) {
-        bulkExcluded.add(identity)
+        identities.add(getWorkspaceCleanupCandidateIdentity(candidate))
       }
     }
-    return { unselectableIdentities: unselectable, bulkExcludedIdentities: bulkExcluded }
+    return identities
   }, [evidencedCandidates])
-
-  useEffect(() => {
-    for (const identity of bulkSelectedIdsRef.current) {
-      if (!selectedIds.has(identity)) {
-        bulkSelectedIdsRef.current.delete(identity)
-      }
-    }
-  }, [selectedIds])
 
   const pruneStaleSelections = useEffectEvent(() => {
     const isDeleting = (identity: string): boolean => deletingIdentities.has(identity)
@@ -96,8 +77,7 @@ export function useWorkspaceCleanupBulkSelection({
     const keep = (identity: string): boolean =>
       (loading || candidateIdentities.has(identity)) &&
       !isDeleting(identity) &&
-      !unselectableIdentities.has(identity) &&
-      !(bulkSelectedIdsRef.current.has(identity) && bulkExcludedIdentities.has(identity))
+      !unselectableIdentities.has(identity)
     const vanishedCount = loading
       ? 0
       : [...selectedIds].filter(
@@ -114,13 +94,7 @@ export function useWorkspaceCleanupBulkSelection({
   })
   useEffect(() => {
     pruneStaleSelections()
-  }, [
-    bulkExcludedIdentities,
-    candidateIdentities,
-    deletingIdentities,
-    loading,
-    unselectableIdentities
-  ])
+  }, [candidateIdentities, deletingIdentities, loading, unselectableIdentities])
 
   const { bulkIdentities, displayedIdentities } = useMemo(() => {
     const bulk: string[] = []
@@ -148,12 +122,8 @@ export function useWorkspaceCleanupBulkSelection({
         const next = new Set(current)
         for (const identity of selectAll ? bulkIdentities : displayedIdentities) {
           if (selectAll) {
-            if (!next.has(identity)) {
-              bulkSelectedIdsRef.current.add(identity)
-            }
             next.add(identity)
           } else {
-            bulkSelectedIdsRef.current.delete(identity)
             next.delete(identity)
           }
         }

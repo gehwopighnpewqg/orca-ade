@@ -206,15 +206,7 @@ async function admitBotRequestMail(
     return blockedReceipt(blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const passedId =
-    record.fromBotId !== null &&
-    record.fromBotId === record.toBotId &&
-    record.purpose === 'handoff' &&
-    record.answersRequest &&
-    db.getBotRequest(record.answersRequest)?.purpose === 'question'
-      ? record.answersRequest
-      : undefined
-  const payload = botRequestPayload(record, messageId, args.from, args.images, passedId)
+  const payload = botRequestPayload(record, messageId, args.from, args.images)
   const request = {
     ...key,
     fromBotId: record.fromBotId,

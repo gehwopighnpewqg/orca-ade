@@ -1,6 +1,5 @@
 import { memo, useRef } from 'react'
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import type { NativeChatForkRowAction } from '../actions/use-native-chat-fork'
 import { NativeChatUserMessageRow } from './NativeChatUserMessageRow'
@@ -46,8 +45,6 @@ import {
 export type NativeChatDeliveryNotice =
   | {
       sending: true
-      /** Cross-agent send target while the session's current agent has not switched yet. */
-      targetAgent?: AgentType
       text?: never
       onDismiss?: never
       onEdit?: never
@@ -61,7 +58,6 @@ export type NativeChatDeliveryNotice =
     }
   | {
       sending?: true
-      targetAgent?: AgentType
       text: string
       detail?: string
       failureKind?: string

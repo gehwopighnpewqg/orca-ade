@@ -82,7 +82,6 @@ async function eventFields(flags: Flags, cwd: string) {
     ...optional(flags, ['calendar', 'title', 'start', 'end', 'duration', 'tz']),
     ...(body === undefined ? {} : { body }),
     with: addressList(flags, 'with'),
-    ...(on(flags, 'all-day') ? { allDay: true } : {}),
     ...(on(flags, 'meet') ? { meet: true } : {}),
     notify: !on(flags, 'no-notify')
   }
@@ -160,7 +159,8 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar create': async ({ flags, client, json, cwd }) => {
     const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.create', {
       ...(await eventFields(flags, cwd)),
-      ...optional(flags, ['where', 'repeat'])
+      ...optional(flags, ['where', 'repeat']),
+      ...(on(flags, 'all-day') ? { allDay: true } : {})
     })
     printResult(result, json, formatCalendarWrite)
   },

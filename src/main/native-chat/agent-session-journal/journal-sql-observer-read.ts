@@ -4,8 +4,7 @@ import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalObserverRead, JournalObserverResult } from './journal-observer-read'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
-import { latestRequestBoundary, usageLimitCutForBoundary } from './journal-sql-status-cuts'
-import { readJournalSqlSignedOutContinue } from './journal-sql-signed-out-continue'
+import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
 import { readJournalSqlGoalRows } from './journal-sql-item-reads'
 import { agentSessionThreadGoalStartsTurns } from '../../../shared/agent-session/thread-goals/agent-session-thread-goal'
 
@@ -31,8 +30,6 @@ export function readJournalSqlObserver(
     agentSessionThreadGoalStartsTurns(
       readJournalSqlGoalRows(context.scope.db, context.scope.prefix)[0]
     )
-  const latest = latestRequestBoundary(context, 0)
-  const usageLimitCut = usageLimitCutForBoundary(context, latest, 0)
   return {
     cursor: { epoch: context.epoch, sequence: context.sequence },
     physicalCursor: { epoch: context.scope.epoch, sequence: context.sequence },
@@ -49,8 +46,7 @@ export function readJournalSqlObserver(
       work.scope,
       input.firstInputSubmissionKey
     ),
-    usageLimitCut,
-    signedOutContinue: usageLimitCut ? null : readJournalSqlSignedOutContinue(context, 0, latest),
+    usageLimitCut: readJournalSqlUsageLimitCut(context),
     work: readJournalSqlWorkState(context, work, input.authority)
   }
 }

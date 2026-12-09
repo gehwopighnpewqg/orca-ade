@@ -1,0 +1,99 @@
+name: ADE Windows validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ade-windows-validation
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'gehwopighnpewqg/orca-ade' && github.ref == 'refs/heads/ade/validation'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      ORCA_BUILD_IDENTITY: ''
+      ORCA_POSTHOG_WRITE_KEY: ''
+      ORCA_DIAGNOSTICS_TOKEN_URL: ''
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: d2dfb52e7dabf9828aed118a20fba382bada0d57
+          persist-credentials: false
+
+      - name: Verify source identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "d2dfb52e7dabf9828aed118a20fba382bada0d57"
+          git rev-parse HEAD
+          git status --short
+
+      - name: Setup Node 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Setup manifest-pinned pnpm
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b
+        with:
+          package-json-file: package.json
+          install: false
+
+      - name: Frozen dependencies and workspace packages
+        id: deps
+        run: |
+          set -euo pipefail
+          node --version
+          pnpm --version
+          test "$(pnpm --version)" = "12.18.0"
+          sha256sum package.json pnpm-lock.yaml pnpm-workspace.yaml
+          pnpm install --frozen-lockfile --ignore-scripts
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          git diff --exit-code -- package.json pnpm-lock.yaml pnpm-workspace.yaml
+          pnpm run build:packages
+
+      - name: Node and main-process typecheck
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: pnpm run typecheck:tsc:node
+
+      - name: CLI typecheck
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: pnpm run typecheck:tsc:cli
+
+      - name: Targeted security regression tests
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
+          node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
+          pnpm exec vitest run --config config/vitest.config.ts --maxWorkers=2 \
+            src/main/browser/cookies/route-partition/ade-browser-import-policy.test.ts \
+            src/main/computer/computer-team-policy.test.ts \
+            src/main/runtime/rpc/callers/ade-windows-rpc-policy.test.ts \
+            src/main/updater/lifecycle/updater-off-and-rollout.test.ts \
+            src/shared/settings/default-global-settings.test.ts
+
+      - name: Upstream desktop dependency security policy
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node config/scripts/dependency-security/audit-tools/check-dependency-security.mjs . .
+
+      - name: Save dependency audit evidence
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ade-dependency-audit
+          path: tmp/dependency-security/*.json
+          if-no-files-found: warn
+          retention-days: 7

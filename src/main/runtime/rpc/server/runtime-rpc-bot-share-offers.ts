@@ -44,6 +44,9 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
   }
 
   private botShareOfferDeps(): BotShareOfferDeps {
+    if (this.platform === 'win32') {
+      throw new Error('share_offer_unavailable')
+    }
     const store = this.botShareDevices
     const relay = this.mobileRelayPairingProvider
     const hostPublicKeyB64 = this.e2eeKeypair?.publicKeyB64

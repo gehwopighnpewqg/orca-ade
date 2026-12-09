@@ -53,6 +53,12 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     // 'as-bound': advertise only what the listener answers now and never widen it.
     exposure?: 'widen' | 'as-bound'
   }): Promise<MobilePairingOffer> {
+    if (this.platform === 'win32') {
+      return pairingUnavailable(
+        'network_exposure_failed',
+        'Incoming device pairing is disabled on Orca ADE Windows.'
+      )
+    }
     // Network pairing opts into LAN exposure: widen before advertising QR endpoints; failed widening stays unavailable on loopback (STA-2370).
     try {
       if (args.exposure !== 'as-bound') {

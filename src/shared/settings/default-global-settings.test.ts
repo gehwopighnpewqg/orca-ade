@@ -8,7 +8,12 @@ describe('ADE agent permission defaults', () => {
       agentPermissionOverrides: {},
       nativeChatPermissionMode: 'ask',
       agentDefaultArgs: {},
-      agentDefaultEnv: {}
+      agentDefaultEnv: {},
+      terminalAllowOsc52Clipboard: false,
+      browserExtensionsEnabled: false,
+      artifactSharingEnabled: false,
+      browserClientHostedRemoteEnabled: false,
+      agentBrowserUseEnabled: false
     })
   })
 })

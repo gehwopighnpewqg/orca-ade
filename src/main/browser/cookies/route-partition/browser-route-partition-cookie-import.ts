@@ -1,3 +1,4 @@
+import { EXTERNAL_BROWSER_IMPORT_DISABLED, externalBrowserImportAllowed } from '../../import/ade-browser-import-policy'
 import type {
   BrowserCookieImportResult,
   BrowserSessionProfileSource
@@ -47,6 +48,9 @@ export async function importIntoRoutePartition(
     }
   | BrowserCookieImportFailure
 > {
+  if (!externalBrowserImportAllowed()) {
+    return { ok: false, reason: EXTERNAL_BROWSER_IMPORT_DISABLED }
+  }
   const source = await resolveSource()
   if ('reason' in source) {
     return source
@@ -92,6 +96,9 @@ export async function browserCookieImportSource(request: {
   detectedBrowser?: DetectedBrowser
   cookieImportOptions?: CookieImportOptions
 }): Promise<RouteCookieImportSource | BrowserCookieImportFailure> {
+  if (!externalBrowserImportAllowed()) {
+    return { ok: false, reason: EXTERNAL_BROWSER_IMPORT_DISABLED }
+  }
   let browser: DetectedBrowser
   if (request.detectedBrowser) {
     browser = request.detectedBrowser
@@ -137,6 +144,9 @@ export async function browserCookieImportSource(request: {
 export async function cookieFileImportSource(
   pickFile: () => Promise<string | null>
 ): Promise<RouteCookieImportSource | BrowserCookieImportFailure> {
+  if (!externalBrowserImportAllowed()) {
+    return { ok: false, reason: EXTERNAL_BROWSER_IMPORT_DISABLED }
+  }
   const filePath = await pickFile()
   if (!filePath) {
     return { ok: false, reason: 'canceled' }

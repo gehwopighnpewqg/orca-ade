@@ -1,3 +1,4 @@
+import { EXTERNAL_BROWSER_IMPORT_DISABLED, externalBrowserImportAllowed } from './ade-browser-import-policy'
 import { join } from 'node:path'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
@@ -118,6 +119,9 @@ export async function importBrowserExtensionsFromProfile(
     waitBeforePrompt?: Promise<void>
   }
 ): Promise<BrowserExtensionsImportCategoryResult> {
+  if (!externalBrowserImportAllowed()) {
+    return emptyExtensionError(EXTERNAL_BROWSER_IMPORT_DISABLED)
+  }
   if (!isBrowserExtensionSupportEnabled()) {
     return emptyExtensionError('Browser extensions are turned off in Settings.')
   }

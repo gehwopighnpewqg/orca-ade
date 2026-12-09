@@ -1,3 +1,4 @@
+import { EXTERNAL_BROWSER_IMPORT_DISABLED, externalBrowserImportAllowed } from './ade-browser-import-policy'
 import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportRequest,
@@ -39,6 +40,9 @@ export async function importBrowserDataFromBrowser(
     signal?: AbortSignal
   }
 ): Promise<BrowserDataImportResult> {
+  if (!externalBrowserImportAllowed()) {
+    return { ok: false, reason: EXTERNAL_BROWSER_IMPORT_DISABLED }
+  }
   const { passwords, cookies, history, extensions } = request.categories
   if (!passwords && !cookies && !history && !extensions) {
     return { ok: false, reason: 'Select at least one data category to import.' }

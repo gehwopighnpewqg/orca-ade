@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Verification or non-installable binary research
+        description: Verification, binary research, or combined ADE candidate (not approved for use)
         type: choice
         required: true
         default: verify
         options:
           - verify
           - research
+          - candidate
 
 permissions:
   contents: read
@@ -21,7 +22,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.repository == 'gehwopighnpewqg/orca-ade' && github.ref == 'refs/heads/main' && inputs.mode == 'verify'
+    if: github.repository == 'gehwopighnpewqg/orca-ade' && github.ref == 'refs/heads/main' && (inputs.mode == 'verify' || inputs.mode == 'candidate')
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -173,8 +174,78 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  linux-runtime:
+    if: github.repository == 'gehwopighnpewqg/orca-ade' && github.ref == 'refs/heads/main' && inputs.mode == 'candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_BUILD_COMMIT: ${{ github.sha }}
+      ORCA_BUILD_IDENTITY: ''
+      ORCA_POSTHOG_WRITE_KEY: ''
+      ORCA_DIAGNOSTICS_TOKEN_URL: ''
+    steps:
+      - name: Checkout exact dispatch commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Setup pinned pnpm
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b
+        with:
+          working-directory: .
+          install: false
+
+      - name: Install frozen dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(pnpm --version)" = "12.18.0"
+          pnpm install --frozen-lockfile --ignore-scripts
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm --dir mobile install --frozen-lockfile
+          git diff --exit-code -- package.json pnpm-lock.yaml pnpm-workspace.yaml mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
+          pnpm run build:packages
+          pnpm run build:mobile-web
+
+      - name: Build and verify exact managed Linux slot
+        run: |
+          set -euo pipefail
+          pnpm run build:orcad-template --targets linux-x64-glibc
+          node -e "const m=require('./out/orcad-template/orcad-template.json'); if(Object.keys(m.targets).join(',')!=='linux-x64-glibc'||Object.keys(m.targetAliases||{}).length) throw Error('Unexpected template targets'); require('./config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs').verifyPackagedOrcadTemplate('out',['linux-x64-glibc'])"
+
+      - name: Package and exercise upstream server in runner
+        run: |
+          set -euo pipefail
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target linux-x64-glibc --expected-runtime node --out-dir out/orca-server
+          node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive out/orca-server/orca-server-linux-x64.tar.gz
+
+      - name: Retain verified template for candidate packaging
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ade-linux-x64-template
+          path: out/orcad-template/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
   research-build:
-    if: github.repository == 'gehwopighnpewqg/orca-ade' && github.ref == 'refs/heads/main' && inputs.mode == 'research'
+    needs: [verify, linux-runtime]
+    if: ${{ !cancelled() && github.repository == 'gehwopighnpewqg/orca-ade' && github.ref == 'refs/heads/main' && (inputs.mode == 'research' || (inputs.mode == 'candidate' && needs.verify.result == 'success' && needs.linux-runtime.result == 'success')) }}
     runs-on: windows-2025
     timeout-minutes: 90
     defaults:
@@ -254,7 +325,14 @@ jobs:
                   print(json.dumps(row))
           PY
 
-      - name: Package research-only Windows x64 directory
+      - name: Download same-run qualified Linux template
+        if: inputs.mode == 'candidate'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ade-linux-x64-template
+          path: out/orcad-template
+
+      - name: Package Windows x64 directory (not approved for execution)
         timeout-minutes: 30
         run: |
           set -euo pipefail
@@ -262,6 +340,8 @@ jobs:
           pnpm exec electron-builder --config config/electron-builder.config.cjs --win --x64 --dir --publish never
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.mode == 'candidate' && '1' || '0' }}
+          ORCA_ADE_LINUX_TEMPLATE: ${{ inputs.mode == 'candidate' && '1' || '0' }}
 
       - name: Inventory packaged files and signature status
         shell: pwsh
@@ -277,14 +357,19 @@ jobs:
           node config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs dist/win-unpacked --mode advisory --summary evidence/signature-summary.json
           if ($LASTEXITCODE -ne 0 -or !(Test-Path evidence/signature-summary.json)) { throw 'Signature inventory did not complete' }
           $template = Test-Path 'dist/win-unpacked/resources/orcad-template'
-          @{purpose='RESEARCH_ONLY_DO_NOT_RUN_OR_INSTALL';source=$env:ORCA_BUILD_COMMIT;orcadTemplatePresent=$template;signatureAcceptance='NOT_PASSED';defenderAcceptance='NOT_RUN';installIsolation='NOT_VERIFIED'} | ConvertTo-Json | Set-Content evidence/research-status.json
+          if ('${{ inputs.mode }}' -eq 'candidate') {
+            if (!$template) { throw 'Required ADE SSH template missing' }
+            node -e "require('./config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs').verifyPackagedOrcadTemplate('dist/win-unpacked/resources',['linux-x64-glibc'])"
+            if ($LASTEXITCODE -ne 0) { throw 'Packaged ADE SSH template verification failed' }
+          }
+          @{purpose='RESEARCH_ONLY_DO_NOT_RUN_OR_INSTALL';mode='${{ inputs.mode }}';source=$env:ORCA_BUILD_COMMIT;orcadTemplatePresent=$template;signatureAcceptance='NOT_PASSED';defenderAcceptance='NOT_RUN';installIsolation='NOT_VERIFIED'} | ConvertTo-Json | Set-Content evidence/research-status.json
           if ((Get-ChildItem dist -File -Filter '*setup*.exe').Count -gt 0) { throw 'Unexpected installer output' }
 
       - name: Save research evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ade-windows-research-evidence
+          name: ${{ inputs.mode == 'candidate' && 'ade-windows-candidate-evidence' || 'ade-windows-research-evidence' }}
           path: evidence/
           if-no-files-found: error
           retention-days: 7
@@ -292,7 +377,7 @@ jobs:
       - name: Retain unpacked package for static inspection only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ade-win-x64-RESEARCH-ONLY-NOT-FOR-INSTALL
+          name: ${{ inputs.mode == 'candidate' && 'ade-win-x64-CANDIDATE-NOT-FOR-INSTALL' || 'ade-win-x64-RESEARCH-ONLY-NOT-FOR-INSTALL' }}
           path: dist/win-unpacked/
           include-hidden-files: true
           if-no-files-found: error

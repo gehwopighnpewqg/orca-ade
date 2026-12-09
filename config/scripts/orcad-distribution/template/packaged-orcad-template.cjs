@@ -139,6 +139,12 @@ function resealOrcadTemplateManifest(templateDir, signedPaths) {
 async function finalizePackagedOrcadTemplate(resourcesDir, options) {
   const { platform, env = process.env, signMacBinary } = options
   const templateDir = join(resourcesDir, ORCAD_TEMPLATE_RESOURCE_DIR)
+  // ADE supports exactly one managed SSH target; all upstream file and digest checks still apply.
+  const adeLinuxOnly = env.ORCA_ADE_LINUX_TEMPLATE === '1'
+  if (adeLinuxOnly && (platform !== 'win32' || !isOrcadTemplateRequired(env))) {
+    throw new Error('ADE Linux-only template requires Windows packaging and a required template')
+  }
+  const targets = adeLinuxOnly ? ['linux-x64-glibc'] : undefined
   if (!existsSync(templateDir)) {
     if (isOrcadTemplateRequired(env)) {
       throw new Error(`Packaged app is missing the orcad deployment template: ${templateDir}`)
@@ -147,7 +153,14 @@ async function finalizePackagedOrcadTemplate(resourcesDir, options) {
     return { signedDarwinRipgrep: false }
   }
   // Deduplicate byte-identical ripgrep (including darwin-*) before macOS signing rewrites Mach-O bytes.
-  compactPackagedOrcadRipgrep(resourcesDir)
+  if (adeLinuxOnly) {
+    const manifest = JSON.parse(readFileSync(join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME), 'utf8'))
+    if (Object.keys(manifest.targets ?? {}).join(',') !== 'linux-x64-glibc' || Object.keys(manifest.targetAliases ?? {}).length) {
+      throw new Error('ADE template must contain exactly linux-x64-glibc, without aliases')
+    }
+  }
+  verifyPackagedOrcadTemplate(resourcesDir, targets)
+  compactPackagedOrcadRipgrep(resourcesDir, targets)
   let signedDarwinRipgrep = false
   if (platform === 'darwin') {
     for (const rgArch of ['darwin-x64', 'darwin-arm64']) {
@@ -164,8 +177,8 @@ async function finalizePackagedOrcadTemplate(resourcesDir, options) {
     }
     resealOrcadTemplateManifest(templateDir, machO)
   }
-  referencePackagedOrcadBrowser(resourcesDir)
-  compactPackagedOrcadTemplate(resourcesDir)
+  referencePackagedOrcadBrowser(resourcesDir, targets)
+  compactPackagedOrcadTemplate(resourcesDir, targets)
   return { signedDarwinRipgrep }
 }
 

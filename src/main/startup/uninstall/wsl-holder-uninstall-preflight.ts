@@ -44,6 +44,15 @@ export async function releaseWslHoldersForUninstall(
 
 /** Uninstall only: ends the holders this profile recorded and its hosts' servers, so distros can stop. */
 export function runWslHolderUninstallPreflight(argv: readonly string[] = process.argv): boolean {
+  if (
+    process.platform === 'win32' &&
+    app.isPackaged &&
+    (argv.includes(WSL_HOLDER_UNINSTALL_FLAG) || argv.includes(WSL_SERVER_UNINSTALL_FLAG))
+  ) {
+    console.error('[wsl] Portable Orca ADE does not support installer cleanup.')
+    app.exit(1)
+    return true
+  }
   if (!argv.includes(WSL_HOLDER_UNINSTALL_FLAG)) {
     return false
   }

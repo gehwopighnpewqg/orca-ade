@@ -1,3 +1,5 @@
+export const ADE_WINDOWS_PROFILE_DIRECTORY = 'orca-ade'
+
 export type AppIdentity = {
   name: string
   isDev: boolean

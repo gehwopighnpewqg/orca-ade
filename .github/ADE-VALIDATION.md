@@ -33,3 +33,9 @@ Run 3: official installer SHA256 3d27efe0fcd169711205ba91e1b25f17181a9989a957e0d
 4. Dynamic security and functional tests in an authorized isolated environment, with synthetic credentials and Defender active. Full applicable regression and release gates remain NOT RUN. No application execution on corporate Windows until approval. Microsoft verdict, separate signing infrastructure and NSIS deferred; detector and corporate policy may still block use.
 
 No release or deployment is approved. A passing build is not permission to install or run the application. Do not alter the detected file or packaging to evade Defender. The first research package lacks orcad and complete identity isolation.
+
+## Windows profile isolation — source increment, not acceptance
+
+The packaged Windows desktop selects `%APPDATA%\\orca-ade` before ordinary profile initialization; the Windows CLI uses the same default directory. Existing explicit profile arguments remain supported. Automatic registration of the upstream `orca://` handler is removed from desktop startup. These changes protect the default namespace and avoid taking over that handler; they do not rename the executable, alter the detected JS/WASM, or establish a security sandbox.
+
+Read-only findings: Electron's single-instance/profile locks and main persistence derive from userData; daemon state is under userData/daemon, and the relocated Windows daemon mirror is keyed by a hash of the profile path. Explicit profile selection, inherited CLI overrides, profile recovery, global CLI/hook installation, Windows named pipes, remaining desktop integrations, and remote orcad state/install paths still need end-to-end review. Do not run this candidate on an existing user profile. The targeted default-profile regression test is added to the existing manual verify workflow; typechecking, test execution and dynamic isolation are NOT RUN for this increment. Existing release and Defender blockers are unchanged.

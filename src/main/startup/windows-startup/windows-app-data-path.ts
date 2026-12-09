@@ -34,7 +34,8 @@ function readNativeAppDataPath(host: WindowsAppDataPathHost): string | null {
 export function ensureWindowsAppDataPath(
   host: WindowsAppDataPathHost,
   env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  profileDirectoryName?: string
 ): void {
   if (platform !== 'win32') {
     return
@@ -49,6 +50,6 @@ export function ensureWindowsAppDataPath(
   if (host.commandLine.hasSwitch('user-data-dir')) {
     return
   }
-  // Use Electron's own value while bypassing its unsafe provider.
-  host.setPath('userData', win32.join(appData, host.getName()))
+  // Packaged ADE uses a separate default profile; explicit switches remain supported.
+  host.setPath('userData', win32.join(appData, profileDirectoryName ?? host.getName()))
 }

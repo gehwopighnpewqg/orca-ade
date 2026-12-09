@@ -282,7 +282,7 @@ export function buildDefaultSettings(args: {
     agentYoloDefaultsMigrated: true,
     agentPermissionDefault: 'ask',
     agentPermissionOverrides: {},
-    agentStatusHooksEnabled: true,
+    agentStatusHooksEnabled: false,
     claudeSubagentNavigationEnabled: true,
     agentWorkspaceTrustEnabled: true,
     agentWorkspaceTrustExistingReposMigrated: true,

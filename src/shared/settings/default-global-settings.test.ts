@@ -6,6 +6,7 @@ describe('ADE agent permission defaults', () => {
     expect(createGlobalSettingsFixture()).toMatchObject({
       agentPermissionDefault: 'ask',
       agentPermissionOverrides: {},
+      agentStatusHooksEnabled: false,
       nativeChatPermissionMode: 'ask',
       agentDefaultArgs: {},
       agentDefaultEnv: {},

@@ -1,22 +1,26 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import { CliInstaller } from '../cli-installer'
 
-describe('Windows CLI PATH registration with quoted entries', () => {
-  it('recognizes, avoids duplicating, and removes quoted user PATH entries', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-cli-path-'))
+describe('Portable ADE Windows CLI registration boundary', () => {
+  it('refuses installation and leaves existing commands and PATH unchanged', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-ade-cli-path-'))
     try {
-      const localAppData = join(root, 'John Smith', 'Local')
-      const resourcesPath = join(localAppData, 'Programs', 'orca', 'resources')
+      const resourcesPath = join(root, 'resources')
       const binDir = join(resourcesPath, 'bin')
       mkdirSync(binDir, { recursive: true })
-      writeFileSync(join(binDir, 'orca.exe'), 'stub')
-
-      let registryPath = `"%LOCALAPPDATA%\\Programs\\orca\\resources\\bin\\";C:\\Tools`
-      const written: string[] = []
+      writeFileSync(join(binDir, 'orca.exe'), 'bundled')
+      const existingCommand = join(root, 'orca.cmd')
+      writeFileSync(existingCommand, 'original')
+      const reader = vi.fn(async () => ({
+        state: 'success' as const,
+        value: 'C:\\Tools',
+        expandable: true
+      }))
+      const writer = vi.fn(async (_value: string) => {})
       const installer = new CliInstaller({
         platform: 'win32',
         isPackaged: true,
@@ -25,27 +29,23 @@ describe('Windows CLI PATH registration with quoted entries', () => {
         execPath: join(root, 'Orca.exe'),
         appPath: root,
         homePath: root,
-        localAppDataPath: localAppData,
-        userPathReader: async () => ({ state: 'success', value: registryPath, expandable: true }),
-        userPathWriter: async (next) => {
-          written.push(next)
-          registryPath = next
-        },
-        userPathCacheInvalidator: () => {},
-        windowsEnvironment: { LOCALAPPDATA: localAppData }
+        localAppDataPath: root,
+        commandPathOverride: existingCommand,
+        userPathReader: reader,
+        userPathMutationReader: reader,
+        userPathWriter: writer
       })
 
       expect(await installer.getStatus()).toMatchObject({
-        state: 'installed',
-        pathConfigured: true
+        state: 'unsupported',
+        supported: false
       })
-
-      await installer.install()
-      expect(written).toEqual([])
-
-      registryPath = `"${binDir}";"C:\\Program Files\\Tools"`
-      await installer.remove()
-      expect(written).toEqual(['"C:\\Program Files\\Tools"'])
+      await expect(installer.install()).rejects.toThrow('Portable Orca ADE')
+      expect(await installer.remove()).toMatchObject({ state: 'unsupported' })
+      expect(reader).not.toHaveBeenCalled()
+      expect(writer).not.toHaveBeenCalled()
+      expect(readFileSync(existingCommand, 'utf8')).toBe('original')
+      expect(readFileSync(join(binDir, 'orca.exe'), 'utf8')).toBe('bundled')
     } finally {
       removeTreeSync(root)
     }

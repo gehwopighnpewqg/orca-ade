@@ -159,7 +159,8 @@ const devChannelBuildVersion = isHourlyChannel
   : isAdhocChannel
     ? process.env.ORCA_ADHOC_BUILD_VERSION
     : undefined
-const appId = 'com.stablyai.orca'
+const { ADE_WINDOWS_APP_USER_MODEL_ID } = require('../src/shared/app-lifecycle/identity/app-identity.ts')
+const appId = ADE_WINDOWS_APP_USER_MODEL_ID
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
   to: 'onboarding/feature-wall'

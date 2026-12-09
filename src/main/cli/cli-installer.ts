@@ -31,6 +31,22 @@ export class CliInstaller extends CliPathRegistration {
   }
 
   async getStatus(): Promise<CliInstallStatus> {
+    if (this.platform === 'win32' && this.isPackaged) {
+      return {
+        platform: this.platform,
+        commandName: this.commandName,
+        commandPath: null,
+        pathDirectory: null,
+        pathConfigured: false,
+        launcherPath: null,
+        installMethod: null,
+        supported: false,
+        state: 'unsupported',
+        currentTarget: null,
+        unsupportedReason: 'launch_mode_unavailable',
+        detail: 'Portable Orca ADE does not register or remove a global Windows CLI command.'
+      }
+    }
     const defaultSpec = this.resolveInstallSpec()
     if (!defaultSpec) {
       return {

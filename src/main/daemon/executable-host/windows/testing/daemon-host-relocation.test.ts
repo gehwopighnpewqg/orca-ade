@@ -11,7 +11,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import os from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Fs from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
@@ -552,6 +552,21 @@ function ageRecordPastQuarantineFloor(recordPath: string): void {
 }
 
 describe('pruneOldDaemonHosts', () => {
+  it('does not reclaim the original Orca profile mirror', async () => {
+    const profileKey = createHash('sha256')
+      .update(win32.resolve(userDataDir).toLowerCase())
+      .digest('hex')
+      .slice(0, 16)
+    const originalVersion = join(localAppDataDir, 'Orca', 'daemon-host-profiles', profileKey, '1.0.0')
+    const adeVersion = join(localAppDataDir, 'orca-ade', 'daemon-host-profiles', profileKey, '1.0.0')
+    mkdirSync(originalVersion, { recursive: true })
+    mkdirSync(adeVersion, { recursive: true })
+    writeFileSync(join(originalVersion, 'sentinel'), 'original')
+    await pruneOldDaemonHosts({ status: 'complete', versionLiveness: new Map() })
+    expect(readFileSync(join(originalVersion, 'sentinel'), 'utf8')).toBe('original')
+    expect(existsSync(adeVersion)).toBe(false)
+  })
+
   it('removes unpinned non-current version dirs, keeping current and pinned', async () => {
     const root = getDaemonHostRootDir()
     for (const v of ['9.9.9', '1.0.0', '2.0.0']) {

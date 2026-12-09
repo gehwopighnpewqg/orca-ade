@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
+import {
+  ADE_WINDOWS_APP_USER_MODEL_ID,
+  type AppIdentity
+} from '../../../shared/app-lifecycle/identity/app-identity'
 
 const BASE_APP_NAME = 'Orca'
 const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
@@ -64,7 +67,7 @@ export function getDevInstanceIdentity(
       devWorktreeName: null,
       devRepoRoot: null,
       dockBadgeLabel: null,
-      appUserModelId: BASE_APP_USER_MODEL_ID
+      appUserModelId: ADE_WINDOWS_APP_USER_MODEL_ID
     }
   }
 

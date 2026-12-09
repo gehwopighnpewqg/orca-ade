@@ -1,6 +1,7 @@
 import { writeFileSync, realpathSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { app, dialog } from 'electron'
+import { assertAdeWindowsProfilePath } from '../../../shared/app-lifecycle/identity/ade-windows-profile-path'
 import {
   PROFILE_STATE_DESKTOP_RECOVERY_FLAG,
   PROFILE_STATE_RECOVERY_FLAG,
@@ -109,6 +110,9 @@ function runRecoveryRequest(payload: string | undefined): ProfileStateRecoveryRe
         'invalid_argument',
         'Invalid profile-state recovery request.'
       )
+    }
+    if (app.isPackaged && process.platform === 'win32') {
+      assertAdeWindowsProfilePath(parsed.data.userDataPath, app.getPath('appData'))
     }
     const userDataPath = realpathSync(parsed.data.userDataPath)
     app.setPath('userData', userDataPath)

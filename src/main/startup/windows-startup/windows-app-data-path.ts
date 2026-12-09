@@ -1,11 +1,13 @@
 import { mkdirSync } from 'node:fs'
 import { win32 } from 'node:path'
+import { ADE_WINDOWS_PROFILE_DIRECTORY } from '../../../shared/app-lifecycle/identity/app-identity'
+import { isAdeWindowsProfilePath } from '../../../shared/app-lifecycle/identity/ade-windows-profile-path'
 
 export type WindowsAppDataPathHost = {
   getPath(name: 'appData'): string
   setPath(name: 'appData' | 'userData', value: string): void
   getName(): string
-  commandLine: { hasSwitch(name: string): boolean }
+  commandLine: { hasSwitch(name: string): boolean; getSwitchValue?(name: string): string }
 }
 
 export function deriveWindowsAppDataPath(env: NodeJS.ProcessEnv): string {
@@ -46,10 +48,19 @@ export function ensureWindowsAppDataPath(
     mkdirSync(appData, { recursive: true })
     host.setPath('appData', appData)
   }
+  if (profileDirectoryName === ADE_WINDOWS_PROFILE_DIRECTORY) {
+    if (
+      host.commandLine.hasSwitch('user-data-dir') &&
+      !isAdeWindowsProfilePath(host.commandLine.getSwitchValue?.('user-data-dir') ?? '', appData)
+    ) {
+      throw new Error('Orca ADE refuses an explicit foreign Windows profile.')
+    }
+    host.setPath('userData', win32.join(appData, ADE_WINDOWS_PROFILE_DIRECTORY))
+    return
+  }
   // Preserve userData already resolved from an explicit switch.
   if (host.commandLine.hasSwitch('user-data-dir')) {
     return
   }
-  // Packaged ADE uses a separate default profile; explicit switches remain supported.
   host.setPath('userData', win32.join(appData, profileDirectoryName ?? host.getName()))
 }

@@ -206,6 +206,9 @@ export function patchPackagedProcessPath(): void {
 export function configureDevUserDataPath(isDev: boolean): void {
   const e2eConfig = getMainE2EConfig()
   if (e2eConfig.userDataDir) {
+    if (!isDev && process.platform === 'win32') {
+      throw new Error('Packaged Windows ADE does not support E2E profile overrides.')
+    }
     // Isolate each E2E launch from persisted profiles while leaving the real packaged profile untouched.
     const e2eHomeDir = process.env.ORCA_E2E_HOME_DIR ?? join(e2eConfig.userDataDir, 'home')
     // Imports can resolve homedir before Electron readiness; reject launches outside disposable Node home.

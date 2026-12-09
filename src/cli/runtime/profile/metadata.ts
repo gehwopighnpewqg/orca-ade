@@ -1,3 +1,4 @@
+import { assertAdeWindowsProfilePath } from '../../../shared/app-lifecycle/identity/ade-windows-profile-path'
 import { homedir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { ADE_WINDOWS_PROFILE_DIRECTORY } from '../../../shared/app-lifecycle/identity/app-identity'
@@ -70,10 +71,27 @@ function shouldReportDenial(path: string): boolean {
   }
 }
 
+export function isAdePackagedWindowsCli(): boolean {
+  return process.platform === 'win32' && /[\\/]app\.asar\.unpacked[\\/]/i.test(__dirname)
+}
+
+export function resolveAdeWindowsCliProfile(env: NodeJS.ProcessEnv = process.env): string {
+  const appData = env.APPDATA
+  if (!appData || !win32.isAbsolute(appData)) {
+    throw new RuntimeClientError('runtime_unavailable', 'Orca ADE requires an absolute APPDATA path.')
+  }
+  const expected = win32.join(appData, ADE_WINDOWS_PROFILE_DIRECTORY)
+  assertAdeWindowsProfilePath(env.ORCA_USER_DATA_PATH ?? expected, appData)
+  return expected
+}
+
 export function getDefaultUserDataPath(
   platform: NodeJS.Platform = process.platform,
   homeDir = homedir()
 ): string {
+  if (platform === 'win32' && isAdePackagedWindowsCli()) {
+    return resolveAdeWindowsCliProfile()
+  }
   if (process.env.ORCA_USER_DATA_PATH) {
     return process.env.ORCA_USER_DATA_PATH
   }

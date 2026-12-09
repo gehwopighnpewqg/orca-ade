@@ -96,6 +96,7 @@ import {
 } from './main-process-preflight-failure'
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
 import { ADE_WINDOWS_PROFILE_DIRECTORY } from '../../shared/app-lifecycle/identity/app-identity'
+import { assertAdeWindowsProfilePath } from '../../shared/app-lifecycle/identity/ade-windows-profile-path'
 import { warnIfLayoutOwnerFlagMoved } from '../layout-owner/desktop-layout-owner-flag'
 
 export type MainProcessPreflightOptions = {
@@ -122,6 +123,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     process.platform,
     isDev ? undefined : ADE_WINDOWS_PROFILE_DIRECTORY
   )
+  if (app.isPackaged && process.platform === 'win32') {
+    assertAdeWindowsProfilePath(app.getPath('userData'), app.getPath('appData'))
+  }
   if (runProfileStateRecoveryPreflight()) {
     return false
   }

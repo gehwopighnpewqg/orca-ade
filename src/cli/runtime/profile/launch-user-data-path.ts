@@ -1,6 +1,6 @@
 import { dirname, join, resolve } from 'node:path'
 import { SERVE_USER_DATA_PATH_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
-import { getPlatformUserDataPath } from './metadata'
+import { getPlatformUserDataPath, isAdePackagedWindowsCli, resolveAdeWindowsCliProfile } from './metadata'
 
 /** Dev builds read ORCA_DEV_USER_DATA_PATH rather than --user-data-dir. */
 function launchesDevApp(env: NodeJS.ProcessEnv): boolean {
@@ -9,6 +9,9 @@ function launchesDevApp(env: NodeJS.ProcessEnv): boolean {
 
 /** Resolve absolutely: the launched child runs from the app root, not the caller’s cwd. */
 export function resolveLaunchUserDataPath(env: NodeJS.ProcessEnv = process.env): string {
+  if (isAdePackagedWindowsCli()) {
+    return resolveAdeWindowsCliProfile(env)
+  }
   if (env.ORCA_USER_DATA_PATH) {
     return resolve(env.ORCA_USER_DATA_PATH)
   }

@@ -1,4 +1,6 @@
 export const ADE_WINDOWS_PROFILE_DIRECTORY = 'orca-ade'
+export const ADE_ORCAD_DATA_DIRECTORY = '.orca-ade'
+export const ADE_ORCAD_XDG_DATA_DIRECTORY = 'orca-ade'
 
 export type AppIdentity = {
   name: string

@@ -4,6 +4,10 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import type { AppPathName } from '../../../shared/app-lifecycle/app-environment'
+import {
+  ADE_ORCAD_DATA_DIRECTORY,
+  ADE_ORCAD_XDG_DATA_DIRECTORY
+} from '../../../shared/app-lifecycle/identity/app-identity'
 import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 
 export { isBunCompiledExecutable }
@@ -20,7 +24,7 @@ export function resolveUserDataPath(): string {
     return explicit
   }
   const xdg = env('XDG_DATA_HOME')
-  return xdg ? join(xdg, 'Orca') : join(homedir(), '.orca')
+  return xdg ? join(xdg, ADE_ORCAD_XDG_DATA_DIRECTORY) : join(homedir(), ADE_ORCAD_DATA_DIRECTORY)
 }
 
 function resolveAppDataPath(): string {

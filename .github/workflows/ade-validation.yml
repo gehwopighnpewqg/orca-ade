@@ -96,6 +96,7 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --maxWorkers=2 \
             src/main/browser/cookies/route-partition/ade-browser-import-policy.test.ts \
             src/main/computer/computer-team-policy.test.ts \
+            src/main/managed-server/install/ade-remote-namespace.test.ts \
             src/main/runtime/rpc/callers/ade-windows-rpc-policy.test.ts \
             src/main/startup/windows-startup/ade-windows-profile.test.ts \
             src/main/updater/lifecycle/updater-off-and-rollout.test.ts \

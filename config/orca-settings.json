@@ -1,0 +1,16 @@
+{
+  "agentStateRulesLiveUpdates": false,
+  "checkAgentCliUpdates": false,
+  "disabledTuiAgents": [
+    "codex"
+  ],
+  "experimentalWslHosts": true,
+  "pluginSystemEnabled": false,
+  "statusBarItems": [
+    "ssh",
+    "resource-usage",
+    "ports",
+    "git-blame"
+  ],
+  "statusBarVisible": true
+}
